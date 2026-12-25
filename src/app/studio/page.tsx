@@ -5,14 +5,11 @@ import Link from 'next/link';
 import {
   InteractionTrace,
   RegressionTest,
-  TraceStep,
   VerdictStatus,
   WorkspaceContext,
 } from '@/types/agentScope';
 import { VerdictBadge } from '@/components/VerdictBadge';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
-import { TraceFlowGraph } from '@/components/TraceFlowGraph';
-import { PixiTraceVisualizer } from '@/components/PixiTraceVisualizer';
 import { TraceWaterfall } from '@/components/TraceWaterfall';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
@@ -46,7 +43,7 @@ export default function TracingStudioPage() {
   const [verdictFilter, setVerdictFilter] = useState<VerdictStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'traces' | 'compare' | 'setup'>('traces');
-  const [vizMode, setVizMode] = useState<'canvas' | 'pipeline' | 'graph' | 'timeline'>('canvas');
+  const [vizMode, setVizMode] = useState<'workflow' | 'timeline'>('workflow');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isSimOpen, setIsSimOpen] = useState(false);
   const [backendError, setBackendError] = useState(false);
@@ -108,14 +105,6 @@ export default function TracingStudioPage() {
     () => traces.find((t) => t.id === selectedId) || traces[0] || null,
     [traces, selectedId]
   );
-
-  const activeStep: TraceStep | null = useMemo(() => {
-    if (!selectedTrace || selectedTrace.steps.length === 0) return null;
-    return (
-      selectedTrace.steps.find((s) => s.id === selectedStepId) ||
-      selectedTrace.steps[selectedTrace.steps.length - 1]
-    );
-  }, [selectedTrace, selectedStepId]);
 
   const filteredTraces = useMemo(() => {
     return traces.filter((t) => {
@@ -262,8 +251,7 @@ export default function TracingStudioPage() {
             </div>
           </div>
         ) : activeTab === 'traces' && selectedTrace ? (
-          <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
-            {/* Clean 2-Column Workspace */}
+          <div className="max-w-7xl mx-auto px-6 py-7 space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left: Trace List */}
               <div className="lg:col-span-4 flex flex-col gap-3">
@@ -292,7 +280,7 @@ export default function TracingStudioPage() {
                   </select>
                 </div>
 
-                <div className="space-y-2.5 max-h-[780px] overflow-y-auto pr-1">
+                <div className="space-y-2.5 max-h-[820px] overflow-y-auto pr-1">
                   {filteredTraces.map((trace) => {
                     const isSelected = trace.id === selectedTrace.id;
                     return (
@@ -326,9 +314,9 @@ export default function TracingStudioPage() {
                 </div>
               </div>
 
-              {/* Right: Selected Trace Workflow & Evaluation */}
-              <div className="lg:col-span-8 space-y-6">
-                {/* Workflow Frame */}
+              {/* Right: Workflow + Stamps + Evidence */}
+              <div className="lg:col-span-8 space-y-5">
+                {/* 2-Mode Visual Frame: Workflow | Timeline */}
                 <div className="bg-white border border-[#E5E3DC] rounded-xl overflow-hidden shadow-xs">
                   <div className="border-b border-[#E5E3DC] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -342,65 +330,51 @@ export default function TracingStudioPage() {
                     </div>
 
                     <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs">
-                      {(
-                        [
-                          ['canvas', 'Workflow'],
-                          ['pipeline', 'Pipeline'],
-                          ['graph', 'Graph'],
-                          ['timeline', 'Timeline'],
-                        ] as const
-                      ).map(([mode, label]) => (
-                        <button
-                          key={mode}
-                          onClick={() => setVizMode(mode)}
-                          className={`rounded-md px-2.5 py-1 font-medium transition ${
-                            vizMode === mode
-                              ? 'bg-[#0A0A0A] text-white'
-                              : 'text-[#5C5A55] hover:text-[#111111]'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                      <button
+                        onClick={() => setVizMode('workflow')}
+                        className={`rounded-md px-3 py-1 font-medium transition ${
+                          vizMode === 'workflow'
+                            ? 'bg-[#0A0A0A] text-white'
+                            : 'text-[#5C5A55] hover:text-[#111111]'
+                        }`}
+                      >
+                        Workflow
+                      </button>
+                      <button
+                        onClick={() => setVizMode('timeline')}
+                        className={`rounded-md px-3 py-1 font-medium transition ${
+                          vizMode === 'timeline'
+                            ? 'bg-[#0A0A0A] text-white'
+                            : 'text-[#5C5A55] hover:text-[#111111]'
+                        }`}
+                      >
+                        Timeline
+                      </button>
                     </div>
                   </div>
 
                   <div className="bg-[#FAF9F6]">
-                    {vizMode === 'canvas' && (
+                    {vizMode === 'workflow' ? (
                       <ClayTraceCanvas
                         trace={selectedTrace}
-                        selectedStepId={activeStep?.id}
-                        onSelectStep={(id) => setSelectedStepId(id)}
+                        selectedStepId={selectedStepId}
+                        onSelectStep={(id) =>
+                          setSelectedStepId((prev) => (prev === id ? '' : id))
+                        }
+                        showInlineDetail={true}
                       />
-                    )}
-                    {vizMode === 'pipeline' && (
-                      <PixiTraceVisualizer
-                        steps={selectedTrace.steps}
-                        verdict={selectedTrace.evaluation.verdict}
-                        outcomeRecord={selectedTrace.outcome_record}
-                        selectedStepId={activeStep?.id}
-                        onSelectStep={(id) => setSelectedStepId(id)}
-                      />
-                    )}
-                    {vizMode === 'graph' && (
-                      <TraceFlowGraph
-                        steps={selectedTrace.steps}
-                        verdict={selectedTrace.evaluation.verdict}
-                        outcomeRecord={selectedTrace.outcome_record}
-                      />
-                    )}
-                    {vizMode === 'timeline' && (
+                    ) : (
                       <TraceWaterfall steps={selectedTrace.steps} />
                     )}
                   </div>
                 </div>
 
-                {/* Run Trace Details */}
+                {/* Evaluation Breakdown with Big Circular Stamps */}
                 <div className="bg-white border border-[#E5E3DC] rounded-xl p-6 space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E3DC]">
                     <div>
                       <h2 className="font-display text-lg font-semibold text-[#111111]">
-                        {selectedTrace.title}
+                        Evaluation & Proof
                       </h2>
                       <p className="text-xs text-[#5C5A55] mt-0.5">
                         {selectedTrace.evaluation.verdict_reason}
@@ -426,78 +400,23 @@ export default function TracingStudioPage() {
                     </div>
                   </div>
 
-                  {/* Step Tree + Step Payload */}
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-[#FAF9F6] border border-[#E5E3DC] rounded-xl p-4">
-                    <div className="md:col-span-5 space-y-1.5 border-b md:border-b-0 md:border-r border-[#E5E3DC] pb-3 md:pb-0 md:pr-3">
-                      <div className="text-xs font-medium text-[#5C5A55] mb-2">
-                        Execution steps
-                      </div>
-                      {selectedTrace.steps.map((step, index) => {
-                        const isStepActive = activeStep?.id === step.id;
-                        const dotColor =
-                          step.status === 'error'
-                            ? 'bg-[#B91C1C]'
-                            : step.status === 'warning' || step.status === 'missing'
-                              ? 'bg-[#B45309]'
-                              : 'bg-[#15803D]';
-                        return (
-                          <button
-                            key={step.id}
-                            onClick={() => setSelectedStepId(step.id)}
-                            className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                              isStepActive
-                                ? 'bg-white border border-[#0A0A0A] font-medium text-[#111111]'
-                                : 'hover:bg-white text-[#5C5A55]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 truncate">
-                              <span className={`h-2 w-2 rounded-full shrink-0 ${dotColor}`} />
-                              <span className="truncate">
-                                {index + 1}. {step.title}
-                              </span>
-                            </div>
-                            <span className="font-code text-[10px] ml-2">
-                              {step.duration_ms}ms
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="md:col-span-7 space-y-2">
-                      {activeStep && (
-                        <>
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[#111111]">
-                              {activeStep.title}
-                            </span>
-                            <span className="font-code text-[11px] text-[#5C5A55]">
-                              {activeStep.timestamp}
-                            </span>
-                          </div>
-                          <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#E5E3DC] bg-white p-3 font-code text-xs text-[#111111] max-h-44 overflow-y-auto">
-                            {activeStep.content}
-                          </pre>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
                   {/* Claim vs Reality */}
                   {selectedTrace.evaluation.evidence_chain.map((ev, i) => (
                     <div
                       key={i}
                       className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
                         ev.mismatch
-                          ? 'border-[#FF6B78] bg-[#FEE2E2]/30'
-                          : 'border-[#E5E3DC] bg-[#F2F7D6]/40'
+                          ? 'border-[#FF6B78] bg-[#FEE2E2]/35'
+                          : 'border-[#15803D]/30 bg-[#F2F7D6]/50'
                       }`}
                     >
                       <div>
                         <div className="text-xs font-medium text-[#5C5A55]">
                           Agent claimed
                         </div>
-                        <p className="mt-1 text-xs text-[#111111]">“{ev.claim}”</p>
+                        <p className="mt-1 text-xs font-medium text-[#111111]">
+                          “{ev.claim}”
+                        </p>
                       </div>
                       <div>
                         <div className="text-xs font-medium text-[#5C5A55]">
@@ -510,8 +429,8 @@ export default function TracingStudioPage() {
                     </div>
                   ))}
 
-                  {/* 4 Dimensions */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* 4 Highlighted Cards with Animated Circular Top-Right Stamp */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {(
                       [
                         ['Answer accuracy', selectedTrace.evaluation.dimensions.answer_accuracy],
@@ -519,30 +438,50 @@ export default function TracingStudioPage() {
                         ['Role consistency', selectedTrace.evaluation.dimensions.role_consistency],
                         ['Communication', selectedTrace.evaluation.dimensions.communication],
                       ] as const
-                    ).map(([label, dim]) => (
-                      <div
-                        key={label}
-                        className="bg-[#FAF9F6] border border-[#E5E3DC] rounded-xl p-3.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[#111111]">
-                            {label}
-                          </span>
-                          <span
-                            className={`text-xs font-semibold capitalize ${
-                              dim.status === 'pass'
-                                ? 'text-[#15803D]'
-                                : dim.status === 'uncertain'
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#B91C1C]'
-                            }`}
+                    ).map(([label, dim]) => {
+                      const isPass = dim.status === 'pass';
+                      const isUncertain = dim.status === 'uncertain';
+                      const cardStyle = isPass
+                        ? 'bg-[#F2F7D6]/45 border-[#15803D]/35'
+                        : isUncertain
+                          ? 'bg-[#FEF3C7]/45 border-[#B45309]/35'
+                          : 'bg-[#FEE2E2]/45 border-[#B91C1C]/35';
+
+                      const stampStyle = isPass
+                        ? 'border-[#15803D] text-[#15803D] bg-white/90'
+                        : isUncertain
+                          ? 'border-[#B45309] text-[#B45309] bg-white/90'
+                          : 'border-[#B91C1C] text-[#B91C1C] bg-white/90';
+
+                      const stampText = isPass
+                        ? 'PASS'
+                        : isUncertain
+                          ? 'NO LOG'
+                          : 'FAIL';
+
+                      return (
+                        <div
+                          key={`${selectedTrace.id}-${label}`}
+                          className={`relative overflow-hidden rounded-xl border-2 p-5 pr-20 min-h-[112px] ${cardStyle}`}
+                        >
+                          {/* Big Circular Animated Stamp in Top-Right Corner */}
+                          <div
+                            className={`animate-stamp absolute -top-2 -right-2 h-16 w-16 rounded-full border-[3px] border-double flex items-center justify-center shadow-xs pointer-events-none select-none ${stampStyle}`}
                           >
-                            {dim.status}
-                          </span>
+                            <span className="font-display text-[11px] font-bold tracking-widest">
+                              {stampText}
+                            </span>
+                          </div>
+
+                          <h3 className="text-sm font-semibold text-[#111111]">
+                            {label}
+                          </h3>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#2E2C29]">
+                            {dim.summary}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-[#5C5A55]">{dim.summary}</p>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {selectedTrace.evaluation.verdict !== 'solved' && (

@@ -26,6 +26,36 @@
   height: 0;
 }
 
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes stampPop {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-18deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-10deg);
+  }
+}
+
+.animate-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flowDash 1s linear infinite;
+}
+
+.animate-stamp {
+  animation: stampPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 body {
   background-color: #FFFFFF;
   color: #111111;
