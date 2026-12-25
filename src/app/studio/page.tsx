@@ -291,8 +291,8 @@ export default function TracingStudioPage() {
                         }}
                         className={`cursor-pointer w-full text-left rounded-xl p-4 transition-all ${
                           isSelected
-                            ? 'bg-white border border-[#111111] shadow-md'
-                            : 'bg-white border border-[#E5E3DC] hover:border-[#D1CEC5] hover:shadow-xs'
+                            ? 'bg-[#F3F1EC] shadow-md'
+                            : 'bg-white shadow-xs hover:bg-[#FAF9F6] hover:shadow-sm'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -343,8 +343,8 @@ export default function TracingStudioPage() {
 
                 {/* Analysis & Actionable Help */}
                 <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5 shadow-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E3DC]">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E5E3DC]">
+                    <div className="min-w-0">
                       <h3 className="font-display text-lg font-semibold text-[#111111]">
                         What happened & why
                       </h3>
@@ -352,7 +352,7 @@ export default function TracingStudioPage() {
                         {selectedTrace.evaluation.verdict_reason}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
                         {(selectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
                       </span>
@@ -438,9 +438,9 @@ export default function TracingStudioPage() {
                         >
                           {/* Big Circular Animated Stamp in Top-Right Corner */}
                           <div
-                            className={`animate-stamp absolute -top-2 -right-2 h-20 w-20 rounded-full border-4 border-double flex items-center justify-center shadow-sm pointer-events-none select-none ${stampStyle}`}
+                            className={`animate-stamp absolute top-3 right-3 h-16 w-16 rounded-full border-4 border-double flex items-center justify-center shadow-sm pointer-events-none select-none ${stampStyle}`}
                           >
-                            <span className="font-display text-xs font-bold tracking-widest">
+                            <span className="font-display text-[11px] font-bold tracking-widest">
                               {stampText}
                             </span>
                           </div>
