@@ -65,8 +65,14 @@ export default function AgentScopeDashboard() {
       if (!res.ok) throw new Error('FastAPI unreachable');
       const data: WorkspaceContext = await res.json();
       setWorkspace(data);
-      setTraces(data.traces);
-      setRegressionTests(data.regression_tests);
+      setTraces((prev) =>
+        JSON.stringify(prev) === JSON.stringify(data.traces) ? prev : data.traces
+      );
+      setRegressionTests((prev) =>
+        JSON.stringify(prev) === JSON.stringify(data.regression_tests)
+          ? prev
+          : data.regression_tests
+      );
       setBackendError(false);
 
       if (selectFirstIfEmpty) {
