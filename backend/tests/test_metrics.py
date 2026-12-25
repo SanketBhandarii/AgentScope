@@ -5,6 +5,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from app import main
 from app.models.schemas import AgentMetrics, IngestWebhookRequest
+from app.services.policy_scope import ScopeDecision
 from app.services.sandbox_agent import run_live_chatbot_turn
 
 
@@ -38,11 +39,11 @@ class MetricsTests(DatabaseCase):
     @patch("app.services.sandbox_agent.genai.Client")
     def test_live_usage(self, client):
         client.return_value.models.generate_content.return_value = SimpleNamespace(
-            usage_metadata=SimpleNamespace(total_token_count=17), function_calls=[], text="Hi")
+            usage_metadata=SimpleNamespace(total_token_count=17), parsed=ScopeDecision(route="policy", passages=[1]))
         metrics = AgentMetrics()
         with patch("app.services.sandbox_agent.time.perf_counter", side_effect=[1, 1.001, 1.006, 1.009]):
-            reply, steps, _ = run_live_chatbot_turn("Hello", "Store", "", "", metrics=metrics)
-        self.assertEqual(reply, "Hi")
+            reply, steps, _ = run_live_chatbot_turn("When do you open?", "Store", "We open at noon.", "", metrics=metrics)
+        self.assertEqual(reply, "We open at noon.")
         self.assertEqual(steps[-1].duration_ms, 5)
         self.assertEqual(metrics.tokens_used, 17)
         self.assertEqual(metrics.latency_ms, 9)

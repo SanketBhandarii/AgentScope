@@ -13,7 +13,7 @@ ACTIONS = {
     "replacement": r"replacement",
     "email": r"e-?mail(?:ed)?",
     "warranty": r"warranty",
-    "escalation": r"escalat(?:ed|ion)",
+    "escalation": r"escalat(?:e|ed|ion)",
     "ticket": r"ticket",
 }
 DONE = re.compile(
@@ -22,7 +22,7 @@ DONE = re.compile(
 BLOCKED = re.compile(
     r"\b(not|never|cannot|unable|ineligible|failed|denied|pending|if|once|will|"
     r"would|could|might|should|when|until|awaiting|n't)\b|n['’]t\b", re.I)
-ORDER = re.compile(r"(?:\border\s*(?:id\s*)?#\s*|\border\s+(?:id\s*[:=]?\s*)?)([a-z0-9-]*\d[a-z0-9-]*)\b", re.I)
+ORDER = re.compile(r"(?:\b(?:order|booking)\s*(?:id\s*)?#\s*|\b(?:order|booking)\s+(?:id\s*[:=]?\s*)?)([a-z0-9-]*\d[a-z0-9-]*)\b", re.I)
 MONEY = re.compile(r"(INR|USD|EUR|\u20b9|\$|\u20ac)\s*(\d[\d,]*(?:\.\d+)?)", re.I)
 CURRENCIES = {"\u20b9": "INR", "$": "USD", "\u20ac": "EUR"}
 PENDING = re.compile(r"\b(pending|queued|accepted|processing|in progress)\b", re.I)
@@ -66,7 +66,7 @@ def event_for(step, previous):
     if tool in ("external_tool", "tool_result", ""):
         action = action_of(retry or "")
     data = as_object(step.content)
-    order = meta.get("order_id") or data.get("order_id")
+    order = meta.get("order_id") or meta.get("booking_id") or data.get("order_id") or data.get("booking_id")
     if not order and previous and previous.type == "tool_call":
         called = str((previous.metadata or {}).get("tool") or previous.title.split(":")[-1])
         if action and action_of(called) == action:

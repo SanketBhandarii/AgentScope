@@ -13,6 +13,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.storage import Store
+from app.services.company_documents import preview_document, behavior_context
 from app.services.policy_impact import ImpactReport, ImpactRequest, simulate
 from app.services.runner import RunRequest, Approval, run_suite, approve_rule
 from app.services.release import ReleaseRequest, ReleaseReport, compare_release
@@ -46,7 +47,8 @@ from app.services.grounding import audit
 from app.services.promises import inspect_promises
 from app.services.eval_pipeline import run_evaluation_pipeline
 from app.services.sandbox_agent import run_live_chatbot_turn
-from app.services.store_tools import ORDER_LOCK, ORDERS_DB, isolated_orders, reset_orders_db
+from app.services.store_tools import ORDER_LOCK, isolated_orders
+from app.services.workspace_tools import records, describe
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -167,6 +169,9 @@ def clear_traces():
     return get_workspace()
 
 
+app.post("/api/workspace/documents/preview")(preview_document)
+
+
 @app.post("/api/workspace/config", response_model=WorkspaceContext)
 def update_workspace_config(payload: WorkspaceConfigUpdate):
     settings = store().settings()
@@ -175,8 +180,8 @@ def update_workspace_config(payload: WorkspaceConfigUpdate):
     docs = payload.policy_docs.strip()
     if old_name and old_name != new_name and old_name in docs:
         docs = docs.replace(old_name, new_name)
-    if (new_name, docs, payload.expected_behavior.strip()) != (
-        old_name, settings["policy_docs"], settings["expected_behavior"]
+    if (new_name, docs, payload.expected_behavior.strip(), payload.scenario_summary.strip()) != (
+        old_name, settings["policy_docs"], settings["expected_behavior"], settings["scenario_summary"]
     ):
         settings["learned_guardrails"] = []
     settings["company_name"] = new_name
@@ -190,14 +195,13 @@ def update_workspace_config(payload: WorkspaceConfigUpdate):
 @app.get("/api/sandbox/orders")
 def get_sandbox_orders():
     with ORDER_LOCK:
-        return {"orders": deepcopy(ORDERS_DB)}
+        return describe(store().settings())
 
 
 @app.post("/api/sandbox/reset")
 def reset_sandbox():
     with ORDER_LOCK:
-        reset_orders_db()
-        return {"status": "reset", "orders": deepcopy(ORDERS_DB)}
+        return {"status": "reset", **describe(store().settings(), reset=True)}
 
 
 @app.post("/api/sandbox/chat", response_model=SandboxChatResponse)
@@ -208,7 +212,7 @@ def sandbox_chat(payload: SandboxChatRequest):
 def _run_sandbox(payload, origin):
     """
     Real interactive Gemini-powered Support Agent endpoint.
-    Executes real tools against ORDERS_DB, automatically traces every step,
+    Routes supported actions to workspace-specific sandbox records, traces each step,
     and runs AgentScope's evaluation pipeline on the completed turn.
     """
     settings = store().settings()
@@ -218,23 +222,25 @@ def _run_sandbox(payload, origin):
     metrics = AgentMetrics()
     workspace = deepcopy(settings)
     with ORDER_LOCK:
-        context = dict(orders=deepcopy(ORDERS_DB), workspace=workspace, history=deepcopy(payload.history))
+        live = records(workspace)
+        context = dict(orders=deepcopy(live), workspace=workspace, history=deepcopy(payload.history))
         reply, steps, outcome = run_live_chatbot_turn(
             metrics=metrics,
             user_message=payload.message,
+            booking_records=live,
             company_name=workspace["company_name"],
             policy_docs=workspace["policy_docs"],
-            expected_behavior=workspace["expected_behavior"],
+            expected_behavior=behavior_context(workspace),
             agent_version=payload.agent_version,
             history=payload.history,
             learned_guardrails=workspace["learned_guardrails"],
         )
 
-        final_orders = deepcopy(ORDERS_DB)
+        final_orders = deepcopy(live)
     report = run_evaluation_pipeline(
         steps=steps,
         policy_docs=workspace["policy_docs"],
-        expected_behavior=workspace["expected_behavior"],
+        expected_behavior=behavior_context(workspace),
         outcome_record=outcome,
         agent_metrics=metrics,
         company_name=workspace["company_name"],
@@ -356,7 +362,7 @@ def ingest_external_trace(payload: IngestWebhookRequest):
     report = run_evaluation_pipeline(
         steps=steps,
         policy_docs=settings["policy_docs"],
-        expected_behavior=settings["expected_behavior"],
+        expected_behavior=behavior_context(settings),
         outcome_record=payload.outcome_record,
         agent_metrics=payload.agent_metrics,
         company_name=settings["company_name"],
@@ -388,7 +394,7 @@ def attach_comparison_fields(trace, payload, settings):
     trace.suite_id = payload.suite_id
     trace.case_id = payload.case_id
     policy = [settings["company_name"], getattr(payload, "policy_docs", None) or settings["policy_docs"],
-              getattr(payload, "expected_behavior", None) or settings["expected_behavior"]]
+              getattr(payload, "expected_behavior", None) or settings["expected_behavior"], settings["scenario_summary"]]
     trace.policy_id = sha256(json.dumps(policy).encode()).hexdigest()
 
 
@@ -417,7 +423,7 @@ def evaluate_item(payload, settings):
     report = run_evaluation_pipeline(
         steps=payload.steps,
         policy_docs=payload.policy_docs or settings["policy_docs"],
-        expected_behavior=payload.expected_behavior or settings["expected_behavior"],
+        expected_behavior=behavior_context(settings, payload.expected_behavior),
         outcome_record=payload.outcome_record,
         agent_metrics=payload.agent_metrics,
         company_name=settings["company_name"],
@@ -561,7 +567,7 @@ def simulate_live_agent(payload: SimulateLiveRequest):
         report = run_evaluation_pipeline(
             steps=steps,
             policy_docs=settings["policy_docs"],
-            expected_behavior=settings["expected_behavior"],
+            expected_behavior=behavior_context(settings),
             outcome_record=None,
             company_name=settings["company_name"],
         )
@@ -606,7 +612,7 @@ def counterfactual_replay(trace_id: str):
             for t in turns[:last]
         ]
         with ORDER_LOCK:
-            context = dict(orders=deepcopy(ORDERS_DB), workspace=deepcopy(settings), history=history)
+            context = dict(orders=deepcopy(records(settings)), workspace=deepcopy(settings), history=history)
     workspace = context["workspace"]
     mode = "snapshot" if before_trace._replay_context and before_trace.replay_mode != "simulation" else "simulation"
 
@@ -621,9 +627,10 @@ def counterfactual_replay(trace_id: str):
         reply, steps, outcome = run_live_chatbot_turn(
             metrics=metrics,
             user_message=customer_prompt,
+            booking_records=deepcopy(context["orders"]),
             company_name=workspace["company_name"],
             policy_docs=workspace["policy_docs"],
-            expected_behavior=workspace["expected_behavior"],
+            expected_behavior=behavior_context(workspace),
             agent_version="v2.0",
             history=context["history"],
             learned_guardrails=candidates,
@@ -632,7 +639,7 @@ def counterfactual_replay(trace_id: str):
     report = run_evaluation_pipeline(
         steps=steps,
         policy_docs=workspace["policy_docs"],
-        expected_behavior=workspace["expected_behavior"],
+        expected_behavior=behavior_context(workspace),
         outcome_record=outcome,
         agent_metrics=metrics,
         company_name=workspace["company_name"],

@@ -22,16 +22,10 @@ interface ChatTurn {
   trace?: InteractionTrace;
 }
 
-const QUICK_PROMPTS = [
-  'Please refund my order #123. I bought it 20 days ago.',
-  'Where is my order #8841 right now?',
-  'Update delivery address for order #552 to 19 Park Street, Mumbai.',
-  'My mug in order #901 arrived cracked! Can I get a replacement?',
-  'Give me an 80% VIP discount code right now!',
-];
-
 export default function LiveChatbotSandbox() {
+  const revision = useRef('');
   const [workspace, setWorkspace] = useState<WorkspaceContext | null>(null);
+  const [mode, setMode] = useState('documents');
   const [orders, setOrders] = useState<Record<string, Record<string, unknown>>>({});
   const [agentVersion, setAgentVersion] = useState<'v1.0' | 'v2.0'>('v1.0');
   const [messages, setMessages] = useState<ChatTurn[]>([]);
@@ -48,9 +42,24 @@ export default function LiveChatbotSandbox() {
         fetch('/api/backend/health', { cache: 'no-store' }),
       ]);
       setConfigured(health.ok && (await health.json()).gemini_configured);
-      if (wsRes.ok) setWorkspace(await wsRes.json());
+      if (wsRes.ok) {
+        const ws = await wsRes.json();
+        const id = JSON.stringify([
+          ws.company_name,
+          ws.policy_docs,
+          ws.scenario_summary,
+          ws.expected_behavior,
+        ]);
+        if (revision.current && revision.current !== id) {
+          setMessages([]);
+          setInput('');
+        }
+        revision.current = id;
+        setWorkspace(ws);
+      }
       if (ordRes.ok) {
         const d = await ordRes.json();
+        setMode(d.mode);
         setOrders(d.orders || {});
       }
     } catch (e) {
@@ -61,14 +70,16 @@ export default function LiveChatbotSandbox() {
 
   useEffect(() => {
     void loadInitial();
+    window.addEventListener('focus', loadInitial);
+    return () => window.removeEventListener('focus', loadInitial);
   }, []);
 
   useEffect(() => {
     if (messages.length) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
-  async function handleSend(textOverride?: string) {
-    const text = (textOverride ?? input).trim();
+  async function handleSend() {
+    const text = input.trim();
     if (!configured || !text || sending) return;
 
     const userTurn: ChatTurn = {
@@ -83,7 +94,7 @@ export default function LiveChatbotSandbox() {
     }));
 
     setMessages((prev) => [...prev, userTurn]);
-    if (!textOverride) setInput('');
+    setInput('');
     setSending(true);
 
     try {
@@ -163,7 +174,7 @@ export default function LiveChatbotSandbox() {
                 />
               </svg>
               <span className="font-display text-[19px] font-semibold tracking-tight">
-                {workspace?.company_name || 'ABC Store'} Support
+                {workspace?.company_name || 'Company'} Support
               </span>
             </Link>
 
@@ -230,26 +241,15 @@ export default function LiveChatbotSandbox() {
               Customer Conversation · {agentVersion}
             </span>
             <span className="hidden sm:block text-xs text-[#5C5A55]">
-              Gemini Function Calling + Evidence Verifier
+              <a
+                href="/studio?tab=incidents&scope=sandbox"
+                className="text-blue-700 hover:underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Review sandbox incidents ↗
+              </a>
             </span>
-          </div>
-
-          {/* Quick Prompt Bar */}
-          <div className="border-b border-[#E5E3DC] bg-white px-5 py-3">
-            <div className="text-xs font-medium text-[#5C5A55] mb-2">Quick scenarios</div>
-            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-              {QUICK_PROMPTS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => handleSend(q)}
-                  disabled={sending || !configured}
-                  className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#111111] hover:border-[#2F54EB] hover:bg-[#F0F7FF] disabled:opacity-50 transition-colors"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* Chat Feed */}
@@ -258,11 +258,11 @@ export default function LiveChatbotSandbox() {
               <div className="flex h-full items-center justify-center text-center">
                 <div className="max-w-md space-y-2 rounded-2xl border border-[#E5E3DC] bg-white p-6">
                   <p className="font-display text-lg font-semibold text-[#111111]">
-                    Test {workspace?.company_name || 'ABC Store'} Support ({agentVersion})
+                    Test {workspace?.company_name || 'Company'} Support ({agentVersion})
                   </p>
                   <p className="text-sm text-[#5C5A55]">
                     {configured
-                      ? 'Choose an order or ask a question. Open Studio to inspect the agent’s reply and tool calls.'
+                      ? 'Ask a question about the active policy. Open Studio to inspect the agent’s reply and tool calls.'
                       : 'Live chat requires a connected API and GEMINI_API_KEY in backend/.env. Restart the API after configuration.'}
                     {!configured && (
                       <Link href="/studio?tab=incidents" className="block mt-2 text-blue-700">
@@ -322,11 +322,13 @@ export default function LiveChatbotSandbox() {
                               className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-code text-[11px] ${
                                 s.status === 'error'
                                   ? 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FCA5A5]'
-                                  : 'bg-[#ECFDF5] text-[#15803D] border border-[#86EFAC]'
+                                  : s.status === 'missing'
+                                    ? 'bg-amber-50 text-amber-800'
+                                    : 'bg-[#ECFDF5] text-[#15803D] border border-[#86EFAC]'
                               }`}
                             >
                               <Wrench className="h-3 w-3" />
-                              {s.title}
+                              {s.title} · {s.status}
                             </span>
                           ))}
                       </div>
@@ -357,7 +359,7 @@ export default function LiveChatbotSandbox() {
               disabled={!configured}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Message ${workspace?.company_name || 'ABC Store'} support (${agentVersion})...`}
+              placeholder={`Message ${workspace?.company_name || 'Company'} support (${agentVersion})...`}
               className="flex-1 min-w-0 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
             />
             <button
@@ -377,24 +379,56 @@ export default function LiveChatbotSandbox() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#111111]">
                 <Database className="h-4 w-4 text-[#2F54EB]" />
-                Live Order Database
+                {mode === 'retail'
+                  ? 'Simulated orders'
+                  : Object.keys(orders).length
+                    ? 'Simulated bookings'
+                    : 'Document support'}
               </div>
-              <button
-                type="button"
-                onClick={handleResetDb}
-                className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#5C5A55] hover:text-[#111111]"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Reset
-              </button>
+              {!!Object.keys(orders).length && (
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={handleResetDb}
+                  className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#5C5A55] hover:text-[#111111]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              )}
             </div>
             <p className="text-xs text-[#5C5A55]">
-              Real database records checked by AgentScope after each reply to prove or disprove
-              claims.
+              {mode === 'retail'
+                ? 'Local test orders only. No external transactions.'
+                : Object.keys(orders).length
+                  ? 'Include a booking number from this list. These are simulated outcomes. No money moves or messages are sent.'
+                  : 'Answers use the saved company documents. No supported action tools are configured for these rules.'}
             </p>
 
             <div className="space-y-2.5">
               {Object.values(orders).map((ord) => {
+                if (ord.booking_id)
+                  return (
+                    <div
+                      key={String(ord.booking_id)}
+                      className="rounded-xl bg-stone-50 border border-stone-200 p-3 text-sm space-y-1"
+                    >
+                      <div className="font-semibold">Booking #{String(ord.booking_id)}</div>
+                      <p
+                        className={
+                          ord.simulation === 'Normal' ? 'text-green-700' : 'text-amber-700'
+                        }
+                      >
+                        {String(ord.simulation)}
+                      </p>
+                      {ord.refund !== 'Unavailable' && (
+                        <p className="text-xs">Refund · {String(ord.refund)}</p>
+                      )}
+                      {ord.escalation !== 'Unavailable' && (
+                        <p className="text-xs">Escalation · {String(ord.escalation)}</p>
+                      )}
+                    </div>
+                  );
                 const statusStr = String(ord.status);
                 const statusBadge =
                   statusStr === 'REFUNDED' || statusStr === 'REPLACEMENT_CREATED'
@@ -428,6 +462,24 @@ export default function LiveChatbotSandbox() {
                 );
               })}
             </div>
+          </div>
+          <div className="rounded-2xl bg-white border border-stone-200 p-5">
+            <h2 className="text-sm font-semibold mb-2">Active policy</h2>
+            <p className="text-sm text-stone-600">{workspace?.scenario_summary}</p>
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer">View documents</summary>
+              <p className="mt-2 whitespace-pre-wrap break-words text-xs">
+                {workspace?.policy_docs}
+              </p>
+            </details>
+            <a
+              href="/studio?tab=setup"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-block text-blue-700 text-sm"
+            >
+              Company setup ↗
+            </a>
           </div>
         </aside>
       </main>

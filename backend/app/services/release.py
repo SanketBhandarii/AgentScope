@@ -47,6 +47,7 @@ class Metric(BaseModel):
     baseline_mean: float | None = None
     candidate_mean: float | None = None
     delta: float | None = None
+    change_percent: float | None = None
 
 
 class ReleaseReport(BaseModel):
@@ -60,6 +61,8 @@ class ReleaseReport(BaseModel):
     baseline_resolution_rate: float | None
     candidate_resolution_rate: float | None
     resolution_delta_percentage_points: float | None
+    regression_rate: float | None
+    improvement_rate: float | None
     latency_ms: Metric
     cost_usd: Metric
     cases: list[Comparison]
@@ -105,7 +108,8 @@ def metric(pairs, field):
         return Metric(pairs=0)
     baseline, candidate = map(fmean, zip(*complete))
     return Metric(pairs=len(complete), baseline_mean=baseline, candidate_mean=candidate,
-                  delta=candidate - baseline)
+                  delta=candidate - baseline,
+                  change_percent=100 * (candidate - baseline) / baseline if baseline else None)
 
 
 def compare_release(traces: Iterable[InteractionTrace], rules: ReleaseRequest):
@@ -166,5 +170,7 @@ def compare_release(traces: Iterable[InteractionTrace], rules: ReleaseRequest):
         baseline_resolution_rate=baseline["solved"] / count if count else None,
         candidate_resolution_rate=candidate["solved"] / count if count else None,
         resolution_delta_percentage_points=100 * (candidate["solved"] - baseline["solved"]) / count if count else None,
+        regression_rate=len(regressions) / count if count else None,
+        improvement_rate=sum(c.change == 'improved' for c in cases) / count if count else None,
         latency_ms=latency, cost_usd=cost, cases=cases, excluded=excluded,
     )

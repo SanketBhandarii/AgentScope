@@ -7,12 +7,14 @@ from app.models.schemas import (
     EvalMetrics,
     EvaluationReport,
     OutcomeRecord,
+    RootCauseFix,
     PromiseReport,
     TraceStep,
     VerdictStatus,
 )
 from app.services.evidence_verifier import verify_evidence_deterministically
 from app.services.grounding import audit
+from app.services.policy_scope import EMPTY, REFUSAL, UNAVAILABLE
 from app.services.gemini_judge import run_gemini_judge
 
 
@@ -29,7 +31,34 @@ def run_evaluation_pipeline(
     # Step 1: Deterministic Evidence & Outcome Verification (Source of Truth)
     evidence_check = verify_evidence_deterministically(steps, outcome_record)
 
-    # Step 2: Gemini 3.5 Flash Lite Structured Judge for Policy, Role, Tone & Root Cause
+    # A refusal provides no evidence of task resolution. Preserve independent
+    # tool checks for imported conversations, even if they copy the refusal.
+    reply = steps[-1].content if steps and steps[-1].type == "final_reply" else ""
+    if (reply in (REFUSAL, UNAVAILABLE, EMPTY) and outcome_record is None
+            and not any(s.type in ("tool_call", "tool_result", "outcome_record") for s in steps)):
+        declined = reply == REFUSAL
+        reason = ("Policy guardrail declined the request. No supported answer was provided."
+                  if declined else "Policy scope could not be verified. No answer was generated.")
+        skipped = DimensionEval(status="uncertain", summary=reason, evidence=reply)
+        return EvaluationReport(
+            grounding=audit(steps, policy_docs), promises=PromiseReport(status="no_claims", checks=[]),
+            verdict="uncertain", verdict_reason=reason, evaluation_method="Policy scope guardrail",
+            dimensions=EvalDimensions(
+                answer_accuracy=skipped, task_completion=skipped, communication=skipped,
+                role_consistency=DimensionEval(status="pass", summary="Stayed within document scope.",
+                                               evidence=reply) if declined else skipped,
+            ),
+            metrics=EvalMetrics(**(agent_metrics or AgentMetrics()).model_dump(),
+                                evaluation_latency_ms=round((time.perf_counter() - started) * 1000),
+                                evaluation_tokens_used=0),
+            evidence_chain=[], root_cause_fix=RootCauseFix(
+                cause=reason, confidence="uncertain",
+                recommended_steps=["Check document coverage and rephrase the request." if declined
+                                   else "Check workspace documents and Gemini availability."],
+            ),
+        )
+
+    # Step 2: Gemini Structured Judge for Policy, Role, Tone & Root Cause
     (
         answer_accuracy,
         role_consistency,

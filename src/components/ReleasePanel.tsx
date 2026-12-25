@@ -3,7 +3,12 @@ import { Play, GitCompareArrows } from 'lucide-react';
 import type { InteractionTrace, RegressionTest } from '@/types/agentScope';
 import { api, duration, Inspect, label, message, money } from './auditApi';
 
-type Metric = { pairs: number; baseline_mean: number | null; candidate_mean: number | null };
+type Metric = {
+  change_percent: number | null;
+  pairs: number;
+  baseline_mean: number | null;
+  candidate_mean: number | null;
+};
 type Report = {
   rules: { suite_id: string; baseline: string; candidate: string };
   decision: string;
@@ -15,6 +20,9 @@ type Report = {
   baseline_resolution_rate: number | null;
   candidate_resolution_rate: number | null;
   latency_ms: Metric;
+  resolution_delta_percentage_points: number | null;
+  regression_rate: number | null;
+  improvement_rate: number | null;
   cost_usd: Metric;
   cases: {
     case_id: string;
@@ -29,6 +37,59 @@ type Report = {
   excluded: { case_id: string; reason: string }[];
 };
 const percent = (v: number | null) => (v == null ? 'Unknown' : (100 * v).toFixed(1) + '%');
+function delta(value: number | null, unit = '%') {
+  if (value == null) return 'Change unavailable';
+  const rounded = Number(value.toFixed(1));
+  return (rounded > 0 ? '+' : '') + rounded.toFixed(1) + unit;
+}
+
+function Answer({
+  trace,
+  version,
+  verdict,
+  inspect,
+  id,
+}: {
+  trace?: InteractionTrace;
+  version: string;
+  verdict: string;
+  inspect: Inspect;
+  id: string;
+}) {
+  const last = trace?.steps.filter((s) => s.type === 'final_reply').at(-1);
+  const metrics = trace?.evaluation.metrics;
+  return (
+    <div className="min-w-0 rounded-xl border border-stone-200 p-4 space-y-3">
+      <div className="audit-row">
+        <button onClick={() => inspect(id)}>
+          {version} · {label(verdict)} ↗
+        </button>
+        <small>{metrics?.latency_ms === 0 ? '<1 ms' : duration(metrics?.latency_ms ?? null)}</small>
+      </div>
+      <p className="whitespace-pre-wrap break-words !text-stone-900">
+        {last?.content || 'Open the trace to inspect the reply.'}
+      </p>
+      <div className="text-xs text-stone-500">
+        {last?.title}{' '}
+        {metrics?.tokens_used != null && ' · ' + metrics.tokens_used + ' agent tokens'}
+      </div>
+      {trace && (
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Evaluation evidence</summary>
+          {Object.entries(trace.evaluation.dimensions).map(([key, dim]) => (
+            <p key={key} className="mt-2">
+              <b>
+                {label(key)} · {dim.status}
+              </b>{' '}
+              {dim.summary}
+            </p>
+          ))}
+        </details>
+      )}
+    </div>
+  );
+}
+
 type Props = {
   traces: InteractionTrace[];
   tests: RegressionTest[];
@@ -39,6 +100,7 @@ type Props = {
 };
 
 export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }: Props) {
+  const byId = new Map(traces.map((t) => [t.id, t]));
   const suites = [...new Set(traces.flatMap((t) => (t.suite_id ? [t.suite_id] : [])))];
   const sources = traces.filter(
     (t) =>
@@ -147,7 +209,9 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
             <h2>Sandbox snapshots · {selected.length} selected</h2>
             <p>
               Choose up to 20 conversations. Each version gets a separate copy of the original
-              orders and chat history.
+              orders and chat history. v1 returns policy excerpts. v2 cites sources, checks action
+              confirmations and handles supported lookups locally. A proposed or active rule
+              requires model review.
             </p>
             {!sources.length ? (
               <a href="/sandbox">Create a sandbox conversation →</a>
@@ -340,8 +404,8 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
                 {percent(report.candidate_resolution_rate)}
               </strong>
               <p>
-                Uncertain cases · {report.baseline_counts.uncertain ?? 0} →{' '}
-                {report.candidate_counts.uncertain ?? 0}
+                {delta(report.resolution_delta_percentage_points, ' pp')} · Uncertain cases ·{' '}
+                {report.baseline_counts.uncertain ?? 0} → {report.candidate_counts.uncertain ?? 0}
               </p>
             </div>
             <div>
@@ -353,6 +417,9 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
                     duration(report.latency_ms.candidate_mean)
                   : 'No paired data'}
               </strong>
+              {report.latency_ms.pairs > 0 && (
+                <p>{delta(report.latency_ms.change_percent)} vs baseline</p>
+              )}
             </div>
             <div>
               <small>Mean cost · {report.cost_usd.pairs} pairs</small>
@@ -363,30 +430,86 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
                     money(report.cost_usd.candidate_mean)
                   : 'No paired data'}
               </strong>
+              {report.cost_usd.pairs > 0 && (
+                <p>{delta(report.cost_usd.change_percent)} vs baseline</p>
+              )}
             </div>
           </div>
-          {report.cases.map((c) => (
-            <div key={c.case_id} className="audit-row border-t border-stone-200 pt-3">
-              <span>
-                <span className="audit-tag" data-status={c.change}>
-                  {c.change}
-                </span>{' '}
-                {traces.find((t) => t.id === c.case_id)?.title || c.case_id}
+          <div className="audit-grid">
+            <div>
+              <small>Regression rate</small>
+              <strong>{percent(report.regression_rate)}</strong>
+              <p>
+                {report.cases.filter((c) => c.change === 'regressed').length} of{' '}
+                {report.matched_pairs} pairs regressed
+              </p>
+            </div>
+            <div>
+              <small>Improvement rate</small>
+              <strong>{percent(report.improvement_rate)}</strong>
+              <p>
+                {report.cases.filter((c) => c.change === 'improved').length} of{' '}
+                {report.matched_pairs} pairs improved
+              </p>
+            </div>
+            <div>
+              <small>Other matched cases</small>
+              <strong>
+                {report.cases.filter((c) => c.change === 'unchanged').length} unchanged
+              </strong>
+              <p>
+                {report.cases.filter((c) => c.change === 'uncertain').length} uncertain comparisons
+              </p>
+            </div>
+          </div>
+          <p>
+            Rates use all matched pairs. Solved change is in percentage points (pp). Agent latency
+            excludes evaluation. Different wording alone does not count as an improvement.
+          </p>
+          {report.cases.map((c) => {
+            const a = byId.get(c.baseline_id),
+              b = byId.get(c.candidate_id);
+            const question = (a ?? b)?.steps
+              .filter((s) => s.type === 'user_message')
+              .at(-1)?.content;
+            const before = a?.evaluation.metrics.latency_ms,
+              after = b?.evaluation.metrics.latency_ms;
+            return (
+              <section key={c.case_id} className="border-t border-stone-200 py-4 space-y-3">
+                <div className="audit-row">
+                  <div className="break-words">
+                    <span className="audit-tag" data-status={c.change}>
+                      {c.change}
+                    </span>{' '}
+                    {question || byId.get(c.case_id)?.title || c.case_id}
+                  </div>
+                  {!!before && after != null && (
+                    <small>Latency {delta(((after - before) * 100) / before)}</small>
+                  )}
+                </div>
                 {c.new_failures.length > 0 && (
                   <p>New failures · {label(c.new_failures.join(', '))}</p>
                 )}
                 {c.fixed_failures.length > 0 && <p>Fixed · {label(c.fixed_failures.join(', '))}</p>}
-              </span>
-              <div className="audit-actions">
-                <button onClick={() => inspect(c.baseline_id)}>
-                  {report.rules.baseline} · {label(c.baseline_verdict)}
-                </button>
-                <button onClick={() => inspect(c.candidate_id)}>
-                  {report.rules.candidate} · {label(c.candidate_verdict)}
-                </button>
-              </div>
-            </div>
-          ))}
+                <div className="grid md:grid-cols-2 gap-3">
+                  <Answer
+                    trace={a}
+                    version={report.rules.baseline}
+                    verdict={c.baseline_verdict}
+                    inspect={inspect}
+                    id={c.baseline_id}
+                  />
+                  <Answer
+                    trace={b}
+                    version={report.rules.candidate}
+                    verdict={c.candidate_verdict}
+                    inspect={inspect}
+                    id={c.candidate_id}
+                  />
+                </div>
+              </section>
+            );
+          })}
           {report.excluded.map((c) => (
             <p key={c.case_id}>
               Excluded {c.case_id} · {c.reason}

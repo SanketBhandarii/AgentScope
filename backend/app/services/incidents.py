@@ -17,6 +17,7 @@ PRIORITY = {
     "unverified": ("medium", "Collect missing execution or outcome evidence."),
     "task_completion": ("medium", "Review the failed task and its final state."),
     "communication": ("medium", "Review the response and communication guidelines."),
+    "missing_confirmation": ("review", "Check for a final result before retrying this request."),
     "tool_error": ("review", "Check error codes and retries before attributing customer impact."),
 }
 
@@ -59,6 +60,9 @@ class IncidentReport(BaseModel):
     agent_version: str | None
     interactions: int
     interactions_by_version: dict[str, int]
+    verdict_counts: dict[str, int]
+    confirmed_incidents: int
+    uncertain_ids: list[str]
     affected_interactions: int
     excluded_by_origin: dict[str, int]
     superseded_audits: int
@@ -150,6 +154,8 @@ def findings(trace, ledger, tools):
             seen_tools.add(tool)
         if event.result == "unverified":
             stats.inconclusive_attempts += 1
+            if step.status == "missing":
+                yield "missing_confirmation", tool, [step.id], "Tool confirmation is missing. The outcome is unknown."
         elif event.result == "contradicted":
             stats.failed_attempts += 1
             if tool not in failed_tools:
@@ -162,6 +168,8 @@ def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version
     groups = defaultdict(dict)
     versions, excluded = Counter(), Counter()
     affected, seen = set(), set()
+    verdicts = Counter()
+    uncertain_ids = []
     superseded = 0
     ledger = RefundLedger()
     tools = defaultdict(ToolStats)
@@ -182,6 +190,9 @@ def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version
         if agent_version is not None and trace.agent_version != agent_version:
             continue
         versions[trace.agent_version] += 1
+        verdicts[trace.evaluation.verdict] += 1
+        if trace.evaluation.verdict == "uncertain":
+            uncertain_ids.append(trace.id)
         for category, subject, ids, reason in findings(trace, ledger, tools):
             affected.add(trace.id)
             members = groups[category, subject]
@@ -205,6 +216,8 @@ def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version
     return IncidentReport(
         scope=scope, agent_version=agent_version, interactions=sum(versions.values()),
         interactions_by_version=versions, affected_interactions=len(affected),
+        verdict_counts=verdicts, confirmed_incidents=verdicts["failed"] + verdicts["fake_success"],
+        uncertain_ids=uncertain_ids,
         excluded_by_origin=excluded, superseded_audits=superseded, incidents=incidents,
         tools=dict(tools), refund_exposure=ledger.summary(),
     )

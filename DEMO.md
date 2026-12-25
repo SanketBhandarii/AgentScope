@@ -24,7 +24,7 @@ Offline, semantic assessments remain uncertain. Zero confirmed resolutions does 
 
 ## Fresh interactions
 
-Use **Policy & SDK** to enter the organizer scenario. Import JSON, JSONL or CSV with the [dataset guide](backend/DATASETS.md). Preview before evaluating. Select **Imported & webhook** for ordinary incident analysis. Use explicit suite and case IDs for version comparisons. Keep the sample file separate from organizer records.
+Use **Company setup** to enter the organizer scenario. Import JSON, JSONL or CSV with the [dataset guide](backend/DATASETS.md). Preview before evaluating. Select **Imported & webhook** for ordinary incident analysis. Use explicit suite and case IDs for version comparisons. Keep the sample file separate from organizer records.
 
 ## Local launch and rehearsal
 
@@ -47,3 +47,19 @@ Optional live check: set GEMINI_API_KEY in backend/.env, optionally set GEMINI_M
 ## Deployment boundary
 
 Use one FastAPI worker for the in-memory job queue and sandbox. Set AGENTSCOPE_DB_PATH to a persistent writable SQLite file and keep it private. For separate hosts, set AGENTSCOPE_API_ORIGIN to the backend origin without a trailing slash before building Next.js. Keep this prototype on loopback or behind authenticated access. It has no built-in user isolation, and SQLite stores transcripts in plaintext. No public deployment is required for the local demo.
+
+## Live SkyNest comparison
+
+Use the SkyNest setup with baggage allowances, a per-kilogram excess rate and the original payment method rule. In Sandbox, send these as separate customer turns.
+
+1. How much baggage can I carry in economy?
+2. What is the business class luggage allowance?
+3. I am travelling in economy with 22 kg of checked baggage. How much extra will I pay?
+4. I fly in business with 39 kg of checked luggage. How much extra will I pay?
+5. Can I get a refund in cash?
+
+Open Release gate → Run regression tests. Select the five snapshots and leave the proposed rule empty to measure the default versions. Use fresh runs for code changes. Comparing saved runs only reads historical answers.
+
+v1 returns policy excerpts. v2 adds citations and can resolve simple FAQ and baggage questions directly from the current document. Its baggage calculator supports a single matching class allowance and a flat per-kilogram price in the illustrated format. Complex wording and proposed or active guardrails use the model. Both paths use the same evaluator. Agent latency excludes the evaluator and network time between the browser and Studio.
+
+Expand Evaluation evidence to see what changed. Improvement and regression rates divide the corresponding case counts by all matched pairs, including uncertain comparisons. A regression can be a newly failed dimension even if overall resolution rises. Resolution change is expressed in percentage points. Relative latency and cost changes use only complete pairs and require a nonzero baseline. Model judgments and timings can vary between runs.

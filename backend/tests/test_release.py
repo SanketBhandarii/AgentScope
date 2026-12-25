@@ -42,6 +42,10 @@ class ReleaseTests(DatabaseCase):
         self.assertEqual(result.resolution_delta_percentage_points, 20)
         self.assertEqual(result.cases[0].fixed_failures, ["communication"])
         self.assertEqual(result.cases[0].change, "improved")
+        self.assertAlmostEqual(result.latency_ms.change_percent, 100/6)
+        self.assertAlmostEqual(result.cost_usd.change_percent, -100/3)
+        self.assertEqual(result.improvement_rate, 0.2)
+        self.assertEqual(result.regression_rate, 0)
         self.assertEqual(result.latency_ms.delta, 20)
         self.assertAlmostEqual(result.cost_usd.delta, -0.01)
         self.assertEqual(main.incidents().interactions, 0)
@@ -54,6 +58,9 @@ class ReleaseTests(DatabaseCase):
             self.run_case(str(i), "b", failure="role" if i == 4 else None)
         result = self.compare(min_resolution_rate=0.75)
         self.assertGreater(result.resolution_delta_percentage_points, 0)
+        self.assertEqual(result.regression_rate, 0.2)
+        self.assertEqual(result.improvement_rate, 0.6)
+        self.assertIsNone(result.latency_ms.change_percent)
         self.assertEqual(result.decision, "HOLD")
         self.assertEqual(result.cases[-1].new_failures, ["role_consistency"])
 
@@ -138,3 +145,10 @@ class ReleaseTests(DatabaseCase):
         self.assertEqual(report.candidate_resolution_rate, 0)
         self.assertEqual(report.decision, "HOLD")
         self.assertEqual(report.cases[0].change, "unchanged")
+
+    def test_zero_denominator(self):
+        empty = self.compare()
+        self.assertIsNone(empty.regression_rate)
+        for version in ("a", "b"):
+            self.run_case("free", version, cost=0)
+        self.assertIsNone(self.compare().cost_usd.change_percent)

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { DocumentField } from '@/components/DocumentField';
 import { IncidentPanel } from '@/components/IncidentPanel';
 import { ReleasePanel } from '@/components/ReleasePanel';
 import { PolicyImpact } from '@/components/PolicyImpact';
@@ -98,6 +99,10 @@ export default function TracingStudioPage() {
   const [scenarioSummary, setScenarioSummary] = useState('');
   const [policyDocs, setPolicyDocs] = useState('');
   const [expectedBehavior, setExpectedBehavior] = useState('');
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const [configError, setConfigError] = useState('');
+  const updatePending = (pending: boolean) =>
+    setPendingUploads((n) => Math.max(0, n + (pending ? 1 : -1)));
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
 
@@ -188,6 +193,11 @@ export default function TracingStudioPage() {
   }
 
   async function handleSaveConfig() {
+    setConfigError('');
+    if (!companyName.trim() || !policyDocs.trim() || policyDocs.length > 50000) {
+      setConfigError('Enter a company name and 1–50,000 characters of policy text.');
+      return;
+    }
     setSavingConfig(true);
     setConfigSaved(false);
     try {
@@ -201,13 +211,19 @@ export default function TracingStudioPage() {
           expected_behavior: expectedBehavior,
         }),
       });
-      if (res.ok) {
+      if (!res.ok) throw new Error('Could not save company setup. Check the backend and retry.');
+      {
         const updated: WorkspaceContext = await res.json();
         setWorkspace(updated);
+        setCompanyName(updated.company_name);
+        setScenarioSummary(updated.scenario_summary);
+        setExpectedBehavior(updated.expected_behavior);
         setPolicyDocs(updated.policy_docs);
         setConfigSaved(true);
         setTimeout(() => setConfigSaved(false), 3000);
       }
+    } catch (e) {
+      setConfigError(message(e));
     } finally {
       setSavingConfig(false);
     }
@@ -298,7 +314,7 @@ export default function TracingStudioPage() {
                   ['incidents', 'Incidents'],
                   ['compare', 'Release gate'],
                   ['impact', 'Policy impact'],
-                  ['setup', 'Policy & SDK'],
+                  ['setup', 'Company setup'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -306,6 +322,7 @@ export default function TracingStudioPage() {
                   onClick={() => {
                     setNotice('');
                     setProposal('');
+                    setPendingUploads(0);
                     setActiveTab(key);
                     if (key === 'traces') setInspectedId(null);
                   }}
@@ -439,10 +456,15 @@ export default function TracingStudioPage() {
                 className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-sm font-medium text-[#111111] focus:outline-none"
               >
                 <option value="all">All runs ({traces.length})</option>
-                <option value="fake_success">Fake success</option>
-                <option value="failed">Failed</option>
-                <option value="uncertain">Uncertain</option>
-                <option value="solved">Solved</option>
+                {(['fake_success', 'failed', 'uncertain', 'solved'] as const).map((v) => {
+                  const count = traces.filter((t) => t.evaluation.verdict === v).length;
+                  return count || verdictFilter === v ? (
+                    <option key={v} value={v}>
+                      {v === 'fake_success' ? 'Fake success' : v[0].toUpperCase() + v.slice(1)} (
+                      {count})
+                    </option>
+                  ) : null;
+                })}
               </select>
 
               {activeGuardrails.length > 0 && (
@@ -964,108 +986,141 @@ export default function TracingStudioPage() {
             proposal={proposal}
           />
         ) : (
-          <section className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-6 bg-[#141413] text-[#F5F5F4] rounded-2xl p-6 flex flex-col justify-between gap-6">
-              <div className="flex items-center justify-between border-b border-[#5C5A55]/30 pb-4">
+          <section className="max-w-5xl mx-auto px-6 py-8 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-2xl font-semibold">Company setup</h1>
+                <p className="text-sm text-stone-600">
+                  Set the context for new evaluations and sandbox conversations.
+                </p>
+              </div>
+              <a
+                href="/sandbox"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-sm font-medium"
+              >
+                Open Sandbox <ArrowUpRight size={15} />
+              </a>
+            </div>
+            <fieldset
+              disabled={savingConfig}
+              onChange={() => {
+                setConfigSaved(false);
+                setConfigError('');
+              }}
+              className="min-w-0 bg-white border border-stone-200 rounded-2xl p-6 space-y-5"
+            >
+              <p className="text-sm text-stone-600">
+                Paste text or upload a searchable PDF, DOCX, TXT or Markdown file up to 5 MB per
+                upload. Review the extracted text before saving.
+              </p>
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className="space-y-4">
+                  <label className="block text-sm font-semibold">
+                    Company name
+                    <input
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      className="mt-2 w-full rounded-lg border border-stone-200 bg-[#FAF9F6] px-3 py-2 text-sm font-normal"
+                    />
+                  </label>
+                  <DocumentField
+                    title="Business scenario"
+                    hint="Describe the business, its customers and the requests they make."
+                    rows={4}
+                    value={scenarioSummary}
+                    change={setScenarioSummary}
+                    onPending={updatePending}
+                  />
+                  <DocumentField
+                    title="Expected agent behavior"
+                    hint="Describe the role, communication style and escalation rules."
+                    rows={5}
+                    value={expectedBehavior}
+                    change={setExpectedBehavior}
+                    onPending={updatePending}
+                  />
+                </div>
                 <div>
-                  <h2 className="font-display text-base font-semibold">
-                    Connect any support agent
-                  </h2>
-                  <p className="text-xs text-[#D1CEC5]">
-                    POST live traces to http://127.0.0.1:8000/api/ingest
+                  <DocumentField
+                    title="Company policy and documents"
+                    hint="Add product guides, FAQs and rules. Append more files one at a time."
+                    rows={19}
+                    value={policyDocs}
+                    change={setPolicyDocs}
+                    onPending={updatePending}
+                  />
+                  <p className="text-xs text-stone-500">
+                    {policyDocs.length.toLocaleString()} / 50,000 characters
                   </p>
                 </div>
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(PYTHON_SDK_SNIPPET);
-                    setCopiedSdk(true);
-                    setTimeout(() => setCopiedSdk(false), 2000);
-                  }}
-                  className="cursor-pointer inline-flex items-center gap-1.5 bg-white/10 text-[#F5F5F4] px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-white/20"
-                >
-                  {copiedSdk ? (
-                    <Check className="w-3.5 h-3.5 text-[#34D399]" />
+              </div>
+              <div className="border-t border-stone-200 pt-4 flex flex-wrap items-center justify-between gap-3">
+                <div aria-live="polite" className="text-sm">
+                  {configError ? (
+                    <p role="alert" className="text-red-700">
+                      {configError}
+                    </p>
+                  ) : pendingUploads ? (
+                    'Finish or cancel each file preview before saving.'
+                  ) : configSaved ? (
+                    <p className="text-green-700">Saved to Studio and Sandbox.</p>
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    'Changes apply when you save.'
                   )}
-                  {copiedSdk ? 'Copied' : 'Copy snippet'}
-                </button>
-              </div>
-
-              <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-xs text-[#F5F5F4] overflow-x-auto leading-relaxed">
-                {PYTHON_SDK_SNIPPET}
-              </pre>
-            </div>
-
-            <div className="lg:col-span-6 bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-display text-base font-semibold">
-                    Company Scenario & Policy
-                  </h2>
-                  <p className="text-xs text-[#5C5A55]">
-                    Reconfigures both the Evaluator and Live Sandbox Chatbot
-                  </p>
                 </div>
-                <a
-                  href="/sandbox"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#E0F2FE] text-[#0369A1] px-3 py-1.5 text-xs font-medium"
-                >
-                  Open Chatbot
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </a>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
-                  Company Name
-                </label>
-                <input
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#2F54EB] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
-                  Policy Documents
-                </label>
-                <textarea
-                  rows={5}
-                  value={policyDocs}
-                  onChange={(e) => setPolicyDocs(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#2F54EB] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
-                  Expected Agent Behavior
-                </label>
-                <textarea
-                  rows={4}
-                  value={expectedBehavior}
-                  onChange={(e) => setExpectedBehavior(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#2F54EB] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-xs font-medium text-[#15803D]">
-                  {configSaved ? 'Saved and synced with Sandbox!' : ''}
-                </span>
                 <button
+                  disabled={savingConfig || pendingUploads > 0}
                   onClick={handleSaveConfig}
-                  disabled={savingConfig}
-                  className="cursor-pointer rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
+                  className="rounded-lg bg-black text-white text-sm font-semibold px-5 py-3 disabled:opacity-50"
                 >
-                  {savingConfig ? 'Saving...' : 'Save & Sync Chatbot'}
+                  {savingConfig ? 'Saving…' : 'Save company setup'}
                 </button>
               </div>
+            </fieldset>
+            <div className="flex flex-wrap justify-between gap-3 items-center px-2 text-sm">
+              <p>After saving, import customer conversations, tool logs and outcomes.</p>
+              <button className="font-semibold text-blue-800" onClick={() => setIsUploadOpen(true)}>
+                Import interactions →
+              </button>
             </div>
+            <details>
+              <summary className="cursor-pointer font-medium mb-3">
+                Developer integration · Python SDK
+              </summary>
+              <div className="min-w-0 bg-[#141413] text-[#F5F5F4] rounded-2xl p-6 flex flex-col gap-6">
+                <div className="flex items-center justify-between border-b border-[#5C5A55]/30 pb-4">
+                  <div>
+                    <h2 className="font-display text-base font-semibold">
+                      Connect any support agent
+                    </h2>
+                    <p className="text-xs text-[#D1CEC5]">
+                      POST live traces to http://127.0.0.1:8000/api/ingest
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(PYTHON_SDK_SNIPPET);
+                      setCopiedSdk(true);
+                      setTimeout(() => setCopiedSdk(false), 2000);
+                    }}
+                    className="cursor-pointer inline-flex items-center gap-1.5 bg-white/10 text-[#F5F5F4] px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-white/20"
+                  >
+                    {copiedSdk ? (
+                      <Check className="w-3.5 h-3.5 text-[#34D399]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    {copiedSdk ? 'Copied' : 'Copy snippet'}
+                  </button>
+                </div>
+
+                <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-xs text-[#F5F5F4] overflow-x-auto leading-relaxed">
+                  {PYTHON_SDK_SNIPPET}
+                </pre>
+              </div>
+            </details>
           </section>
         )}
       </main>

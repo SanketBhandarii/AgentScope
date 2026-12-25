@@ -5,6 +5,9 @@ import { api, Inspect, label, message } from './auditApi';
 
 interface Report {
   interactions: number;
+  confirmed_incidents: number;
+  verdict_counts: Record<string, number>;
+  uncertain_ids: string[];
   affected_interactions: number;
   interactions_by_version: Record<string, number>;
   incidents: {
@@ -34,12 +37,30 @@ export function IncidentPanel({
   traces: InteractionTrace[];
   inspect: Inspect;
 }) {
-  const [scope, setScope] = useState(
-    traces.some((t) => !t.suite_id && ['audit', 'webhook'].includes(t.origin))
-      ? 'external'
-      : 'demo',
+  const sourceNames: Record<string, string> = {
+    sandbox: 'Sandbox',
+    external: 'Imported & webhook',
+    demo: 'Demo data',
+    probe: 'Policy probes',
+    legacy: 'Legacy records',
+  };
+  const eligible = traces.filter((t) => !t.suite_id && !t.replay_mode);
+  const sourceOf = (t: InteractionTrace) =>
+    ['audit', 'webhook'].includes(t.origin) ? 'external' : t.origin;
+  const available = Object.keys(sourceNames).filter((k) => eligible.some((t) => sourceOf(t) === k));
+  const [selected, setScope] = useState(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('scope') === 'sandbox'
+      ? 'sandbox'
+      : '',
   );
-  const [version, setVersion] = useState('');
+  if (selected === 'sandbox' && !available.includes('sandbox')) available.unshift('sandbox');
+  const scope = available.includes(selected) ? selected : available[0] || 'sandbox';
+  const versions = [
+    ...new Set(eligible.filter((t) => sourceOf(t) === scope).map((t) => t.agent_version)),
+  ];
+  const [selectedVersion, setVersion] = useState('');
+  const version = versions.length > 1 && versions.includes(selectedVersion) ? selectedVersion : '';
   const [refresh, reload] = useState(0);
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
@@ -62,54 +83,51 @@ export function IncidentPanel({
       active = false;
     };
   }, [scope, version, latest, refresh]);
-  const versions = [
-    ...new Set(
-      traces
-        .filter(
-          (t) =>
-            !t.suite_id &&
-            (scope === 'external' ? ['audit', 'webhook'].includes(t.origin) : t.origin === scope),
-        )
-        .map((t) => t.agent_version),
-    ),
-  ];
+  const byId = new Map(traces.map((t) => [t.id, t]));
+  const reviews = report?.uncertain_ids ?? [];
   const balance = Object.entries(report?.refund_exposure.outstanding_by_currency ?? {});
   return (
     <section className="audit">
       <div className="audit-row">
         <div>
           <h1>Incident review</h1>
-          <p>Find repeated failures and inspect the records behind them.</p>
+          <p>Each interaction counts once by its final verdict.</p>
         </div>
         <div className="audit-actions">
-          <select
-            aria-label="Trace source"
-            value={scope}
-            onChange={(e) => {
-              setScope(e.target.value);
-              setReport(undefined);
-              setVersion('');
-            }}
-          >
-            <option value="external">Imported & webhook</option>
-            <option value="demo">Demo data</option>
-            <option value="sandbox">Sandbox</option>
-            <option value="probe">Policy probes</option>
-            <option value="legacy">Legacy records</option>
-          </select>
-          <select
-            aria-label="Agent version"
-            value={version}
-            onChange={(e) => {
-              setVersion(e.target.value);
-              setReport(undefined);
-            }}
-          >
-            <option value="">All versions</option>
-            {versions.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          {available.length > 1 ? (
+            <select
+              aria-label="Trace source"
+              value={scope}
+              onChange={(e) => {
+                setScope(e.target.value);
+                setReport(undefined);
+                setVersion('');
+              }}
+            >
+              {available.map((k) => (
+                <option key={k} value={k}>
+                  {sourceNames[k]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="audit-tag">{sourceNames[scope]}</span>
+          )}
+          {versions.length > 1 && (
+            <select
+              aria-label="Agent version"
+              value={version}
+              onChange={(e) => {
+                setVersion(e.target.value);
+                setReport(undefined);
+              }}
+            >
+              <option value="">All versions</option>
+              {versions.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          )}
           <button aria-label="Refresh incidents" onClick={() => reload(refresh + 1)}>
             <RefreshCw size={16} />
           </button>
@@ -123,30 +141,60 @@ export function IncidentPanel({
         <>
           <div className="audit-grid">
             <article>
-              <small>Affected interactions</small>
+              <small>Confirmed incidents</small>
               <strong>
-                {report.affected_interactions} / {report.interactions}
+                {report.confirmed_incidents} / {report.interactions}
               </strong>
-              <p>Includes failed tool attempts</p>
-            </article>
-            <article>
-              <small>High priority</small>
-              <strong>{report.incidents.filter((i) => i.priority === 'high').length}</strong>
-              <p>{report.incidents.length} groups across this selection</p>
-            </article>
-            <article>
-              <small>Recorded outstanding refunds</small>
-              <strong>{balance.map(([c, n]) => c + ' ' + n).join(' · ') || 'Unknown'}</strong>
               <p>
-                {report.refund_exposure.unquantified_trace_ids.length}{' '}
-                {report.refund_exposure.unquantified_trace_ids.length === 1 ? 'trace' : 'traces'}{' '}
-                without a reliable amount
+                {report.verdict_counts.failed ?? 0} failed ·{' '}
+                {report.verdict_counts.fake_success ?? 0} fake success
               </p>
             </article>
+            <article>
+              <small>Uncertain</small>
+              <strong>{reviews.length}</strong>
+              <p>Includes refusals and missing evidence</p>
+            </article>
+            <article>
+              <small>Solved</small>
+              <strong>{report.verdict_counts.solved ?? 0}</strong>
+              <p>Confirmed by the recorded evaluation</p>
+            </article>
           </div>
+          {reviews.length > 0 && (
+            <details>
+              <summary>
+                <b>Uncertain interactions</b>
+                <span>{reviews.length} chats</span>
+                <ChevronDown size={16} />
+              </summary>
+              <p>Check for missing evidence, unavailable tools or a valid refusal.</p>
+              <div className="max-h-72 overflow-y-auto">
+                {reviews.map((id) => {
+                  const t = byId.get(id);
+                  return (
+                    <div key={id} className="audit-row border-t border-stone-100 py-2">
+                      <div>
+                        <b>{t?.title || id}</b>
+                        <p>
+                          {t?.steps.at(-1)?.title} · {t?.agent_version}
+                        </p>
+                      </div>
+                      <button onClick={() => inspect(id)}>Inspect ↗</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+          )}
           <div className="audit-split">
             <div className="audit-stack">
-              <h2>Issues by priority</h2>
+              <h2>Findings by priority</h2>
+              <p>
+                {report.incidents.length} groups across {report.affected_interactions} interactions.
+                One chat can have multiple findings, including missing evidence or a recovered tool
+                error.
+              </p>
               {!report.incidents.length && (
                 <article>
                   {report.interactions
@@ -193,6 +241,15 @@ export function IncidentPanel({
               ))}
             </div>
             <aside className="audit-stack">
+              {(balance.length > 0 || report.refund_exposure.unquantified_trace_ids.length > 0) && (
+                <article>
+                  <small>Recorded outstanding refunds</small>
+                  <strong>{balance.map(([c, n]) => c + ' ' + n).join(' · ') || 'Unknown'}</strong>
+                  <p>
+                    {report.refund_exposure.unquantified_trace_ids.length} without a reliable amount
+                  </p>
+                </article>
+              )}
               <h2>Tool reliability</h2>
               <article>
                 {!Object.keys(report.tools).length && <p>No tool results recorded.</p>}

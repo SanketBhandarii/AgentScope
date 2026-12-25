@@ -69,6 +69,24 @@ GEMINI_API_KEY=your_key_here
 
 Keep the key on the backend. The health field `gemini_configured` indicates that a value is present. A successful live request is needed to confirm provider access. With Gemini enabled, evaluation may send conversation and policy content to the provider and incur usage charges.
 
+## Load an organizer scenario
+
+Open [Company setup](http://127.0.0.1:3012/studio?tab=setup). Enter the company name and paste or upload the business scenario, expected agent behavior and company documents in their separate fields. A scenario provides background to the agent and evaluator. The policy field defines document scope.
+
+Use searchable PDF, DOCX, UTF-8 TXT or Markdown files up to 5 MB each. Review extracted text for missing formatting, images or tables. Scanned pages require OCR before upload. Replace the demo content first, then append additional guides as needed. Keep the combined policy within 50,000 characters. Preview reads the file without saving it. **Save company setup** stores the edited text. Changing the setup clears previously approved guardrails.
+
+Use **Import data** separately for interaction records, tool results and outcomes.
+
+## Document scope in sandbox chat
+
+Save the active documents in **Studio → Company setup**. Both agent versions check each new request against those documents before exposing order tools. The check uses Gemini and adds a model call to service requests. Recent history helps resolve follow-ups. It cannot supply missing policy evidence.
+
+- For information requests, the server returns the selected document passages. A question about Newton's laws should be declined under a store refund policy and can be answered under a relevant physics document.
+- For supported order requests, the agent can look up the order and use only the selected operation.
+- Unrelated or mixed requests receive a scope refusal. Missing documents, invalid passage references or an unavailable model stop the turn before tools run. Studio records these turns as **Uncertain** and explains why.
+
+Passage selection and intent recognition depend on the model and can be wrong. Review the selected passages in the policy step metadata when investigating a decision. Previously saved evaluations retain their original verdicts.
+
 ## Try the recorded release demo
 
 1. Open [Release gate](http://127.0.0.1:3012/studio?tab=compare) and choose **Compare saved runs**. If **Demo · Store rollout** is missing, use **Import data → Load release demo · 5 pairs → Preview dataset → Import and evaluate**.
@@ -85,7 +103,7 @@ Review the original and proposed passages side by side. A newly supported claim 
 
 ### Evaluate fresh interactions
 
-1. Set the company, policy and expected behavior in **Policy & SDK**.
+1. Set the company, policy and expected behavior in **Company setup**.
 2. Preview JSON, JSONL or CSV in **Import data**. Use a stable `external_id` for retries. For comparisons, supply `suite_id`, `case_id` and `agent_version` for each matched case.
 3. Choose **Imported & webhook** in [Incidents](http://127.0.0.1:3012/studio?tab=incidents). Inspect recurring failures, open a trace and check its tool events, business outcomes and policy citations.
 4. For a live regression, save at least five distinct sandbox turns. In **Release gate → Run regression tests**, select up to 20 snapshots. Both versions run against isolated order state. Activating a tested guardrail on v2.0 requires a qualifying result and explicit approval.
@@ -133,3 +151,11 @@ Run frontend checks from the repository root.
 npm run lint
 npm run build
 ~~~
+
+### Workspace-specific sandbox actions
+
+The original ABC Store policy and company use the retail simulator. Custom workspaces use the current policy for answers and have no access to the store tools. Recognized airline policies enable local test bookings for approved refunds to the original payment method and lost-baggage escalation. These simulations never move money or contact a person. Support depends on explicit English policy wording. Other workflows receive document guidance only.
+
+Open Sandbox and enter a request using a simulated booking number. For SkyNest, try “Process my approved refund for booking 810.” Repeat with 811 for a simulated timeout and 812 for missing confirmation. Try “Report lost baggage for booking 810.” to simulate a support handoff. Reset restores the temporary records. A new company or policy configuration starts fresh records. Saved traces retain their evidence.
+
+Open Review sandbox incidents to inspect errors and missing confirmations. Expand Uncertain interactions to inspect coverage gaps separately. A valid refusal alone does not imply customer harm.

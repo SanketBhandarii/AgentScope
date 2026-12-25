@@ -10,10 +10,12 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.schemas import AgentMetrics, InteractionTrace, RegressionTest
+from app.services.company_documents import behavior_context
 from app.services.eval_pipeline import run_evaluation_pipeline
 from app.services.release import ReleaseRequest, compare_release
 from app.services.sandbox_agent import run_live_chatbot_turn
 from app.services.store_tools import isolated_orders
+from app.services.workspace_tools import profile
 
 
 class RunRequest(BaseModel):
@@ -34,13 +36,14 @@ def config_id(settings):
 def execute(source, prompt, settings, suite, version, rule):
     context = source._replay_context
     args = {k: settings[k] for k in ("company_name", "policy_docs", "expected_behavior")}
+    args["expected_behavior"] = behavior_context(settings)
     metrics = AgentMetrics()
     rules = list(settings["learned_guardrails"])
     if rule and rule not in rules:
         rules.append(rule)
     with isolated_orders(context["orders"]):
         _, steps, outcome = run_live_chatbot_turn(
-            **args, user_message=prompt, history=deepcopy(context["history"]), metrics=metrics,
+            **args, user_message=prompt, booking_records=deepcopy(context["orders"]), history=deepcopy(context["history"]), metrics=metrics,
             agent_version=version, learned_guardrails=rules if version == "v2.0" else [])
     if not steps or steps[-1].type != "final_reply" or (steps[-1].metadata or {}).get("execution_error"):
         raise HTTPException(502, "Agent execution failed. No test results were saved.")
@@ -66,6 +69,12 @@ def run_suite(store, request):
     if not os.getenv("GEMINI_API_KEY"):
         raise HTTPException(503, "Configure GEMINI_API_KEY on the backend before running a suite.")
     settings = store.settings()
+    for source, _ in sources:
+        saved = source._replay_context["workspace"]
+        if (saved["company_name"] != settings["company_name"] or
+                profile(saved["company_name"], saved["policy_docs"]) !=
+                profile(settings["company_name"], settings["policy_docs"])):
+            raise HTTPException(422, "Choose sandbox snapshots from the current company and tool profile.")
     suite = f"run-{uuid4().hex}"
     runs = []
     try:

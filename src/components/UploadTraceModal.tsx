@@ -73,7 +73,10 @@ export function UploadTraceModal({
   const [columns, setColumns] = useState('{}');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<{ count: number; sample: InteractionTrace[] }>();
+  const [preview, setPreview] = useState<{
+    count: number;
+    sample: InteractionTrace[];
+  }>();
   if (!isOpen) return null;
   function reset() {
     setError('');
@@ -88,7 +91,11 @@ export function UploadTraceModal({
         const data = JSON.parse(text);
         if (Array.isArray(data) && data[0]?.type) content = JSON.stringify({ steps: data });
       }
-      const payload = { format, content, columns: format === 'csv' ? JSON.parse(columns) : {} };
+      const payload = {
+        format,
+        content,
+        columns: format === 'csv' ? JSON.parse(columns) : {},
+      };
       if (!preview) setPreview(await api('datasets/preview', payload));
       else {
         const traces = await api<InteractionTrace[]>('datasets/import', payload);
@@ -121,8 +128,13 @@ export function UploadTraceModal({
             </button>
           </div>
           <p>
-            One interaction per record. CSV supports JSON cells for steps, outcome records and
-            metrics. Evaluation uses the current workspace policy unless a record specifies its own.
+            For business scenarios and company documents, open{' '}
+            <a className="underline" href="/studio?tab=setup" target="_blank" rel="noreferrer">
+              Company setup
+            </a>
+            . Use this form for one interaction per record. CSV supports JSON cells for steps,
+            outcome records and metrics. Evaluation uses the current workspace policy unless a
+            record specifies its own.
           </p>
           <fieldset disabled={busy} className="audit-stack">
             <div className="audit-actions">
@@ -190,7 +202,10 @@ export function UploadTraceModal({
                             type: 'doc_lookup',
                             timestamp: '10:01',
                             title: 'Archived FAQ',
-                            metadata: { source: 'faq', valid_until: '2020-12-31' },
+                            metadata: {
+                              source: 'faq',
+                              valid_until: '2020-12-31',
+                            },
                             content: 'Refunds are allowed within 30 days.',
                           },
                           {
