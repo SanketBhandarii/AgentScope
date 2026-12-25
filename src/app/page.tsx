@@ -98,16 +98,16 @@ export default function ClayLandingPage() {
               href="/sandbox"
               target="_blank"
               variant="light"
-              width={154}
-              height={48}
+              width={132}
+              height={44}
             />
 
             <TinctureSloshButton
               label="Start tracing"
               href="/studio"
               variant="blue"
-              width={162}
-              height={48}
+              width={136}
+              height={44}
             />
           </div>
         </div>

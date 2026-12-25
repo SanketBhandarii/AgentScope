@@ -9,7 +9,7 @@ declare module '@/vendor/originkit/tincture-slosh.mjs' {
     buttonHeight?: number;
     radius?: number;
     fade?: number;
-    font?: { fontFamily?: string; fontWeight?: number };
+    font?: { fontFamily?: string; fontWeight?: number; fontSize?: number };
     colors?: {
       mode?: 'mono' | 'gradient';
       dye?: string;

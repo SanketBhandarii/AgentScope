@@ -203,28 +203,28 @@ export default function TracingStudioPage() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <TinctureSloshButton
               label="Live Chatbot"
               href="/sandbox"
               target="_blank"
               variant="light"
-              width={158}
-              height={48}
+              width={132}
+              height={44}
             />
             <TinctureSloshButton
               label="Simulate"
               onClick={() => setIsSimOpen(true)}
               variant="blue"
-              width={136}
-              height={48}
+              width={106}
+              height={44}
             />
             <TinctureSloshButton
               label="Upload trace"
               onClick={() => setIsUploadOpen(true)}
-              variant="blue"
-              width={156}
-              height={48}
+              variant="dark"
+              width={126}
+              height={44}
             />
           </div>
         </div>

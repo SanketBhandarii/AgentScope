@@ -59,8 +59,8 @@ export function TinctureSloshButton({
   target,
   background = '#FFFFFF',
   variant = 'blue',
-  width = 200,
-  height = 56,
+  width = 128,
+  height = 44,
 }: TinctureSloshButtonProps) {
   const router = useRouter();
   const webgl2Ready = useSyncExternalStore(
@@ -69,17 +69,18 @@ export function TinctureSloshButton({
     () => false
   );
 
+  // Match the exact original compact button palette (warm oat, action blue, dark ink)
   const colors =
     variant === 'light'
       ? {
           mode: 'gradient' as const,
-          base: '#E0F2FE',
+          base: '#F0EEEB',
           dyes: ['#38BDF8', '#F48FB1', '#FBBF24', '#2F54EB'],
         }
       : variant === 'dark'
         ? {
             mode: 'gradient' as const,
-            base: '#171717',
+            base: '#111111',
             dyes: ['#38BDF8', '#F48FB1', '#FBBF24', '#818CF8'],
           }
         : {
@@ -88,7 +89,17 @@ export function TinctureSloshButton({
             dyes: ['#38BDF8', '#F48FB1', '#FBBF24', '#A78BFA'],
           };
 
-  const textColor = variant === 'light' ? '#111111' : '#FFFFFF';
+  const textColor = variant === 'light' ? '#171717' : '#FFFFFF';
+
+  // Convert desired CSS pixel pill dimensions (36px tall, 9px rounded-lg corners, 13px text)
+  // into OriginKit's 800px virtual reference space so buttons never look bloated.
+  const scale = Math.min(height, width / 1.5) / 800 || 0.055;
+  const targetPillHeightPx = Math.max(32, height - 8);
+  const targetPillWidthPx = Math.max(76, width - 8);
+  const buttonHeight = Math.round(targetPillHeightPx / scale);
+  const buttonWidth = Math.round(targetPillWidthPx / scale);
+  const radius = Math.round(9 / scale);
+  const fontSize = Math.round(13.5 / scale);
 
   function handleClick() {
     if (onClick) {
@@ -108,12 +119,12 @@ export function TinctureSloshButton({
     <button
       type="button"
       onClick={handleClick}
-      style={{ width, height }}
-      className={`cursor-pointer inline-flex items-center justify-center rounded-full text-[14px] font-semibold transition-colors ${
+      style={{ width: targetPillWidthPx, height: targetPillHeightPx }}
+      className={`cursor-pointer inline-flex items-center justify-center rounded-[9px] text-[13px] font-medium transition-colors ${
         variant === 'light'
-          ? 'bg-[#E0F2FE] text-[#111111] hover:bg-[#BAE6FD]'
+          ? 'bg-[#F0EEEB] text-[#171717] hover:bg-[#E5E3DC]'
           : variant === 'dark'
-            ? 'bg-[#171717] text-white hover:bg-[#262626]'
+            ? 'bg-[#111111] text-white hover:bg-[#2E2C29]'
             : 'bg-[#2F54EB] text-white hover:bg-[#2445CE]'
       }`}
     >
@@ -122,7 +133,11 @@ export function TinctureSloshButton({
   );
 
   if (!webgl2Ready) {
-    return fallbackButton;
+    return (
+      <div style={{ width, height }} className="inline-flex items-center justify-center shrink-0">
+        {fallbackButton}
+      </div>
+    );
   }
 
   return (
@@ -135,14 +150,14 @@ export function TinctureSloshButton({
           label={label}
           background={background}
           textColor={textColor}
-          buttonWidth={2300}
-          buttonHeight={560}
-          radius={190}
+          buttonWidth={buttonWidth}
+          buttonHeight={buttonHeight}
+          radius={radius}
           fade={2.5}
-          font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 600 }}
+          font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 600, fontSize }}
           colors={colors}
           reflection={{ intensity: 0, distance: 0, blur: 10 }}
-          advanced={{ vignette: 0, gloss: 95, refraction: 100, detail: 60 }}
+          advanced={{ vignette: 0, gloss: 85, refraction: 90, detail: 60 }}
           onClick={handleClick}
           style={{ width: '100%', height: '100%' }}
         />
