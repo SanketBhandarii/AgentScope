@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { InteractionTrace, TraceStep } from '@/types/agentScope';
 import { RotateCcw, X } from 'lucide-react';
 
@@ -23,10 +24,11 @@ function FlowConnectorHorizontal({
 }) {
   const color = error ? '#DC2626' : uncertain ? '#B45309' : '#15803D';
   return (
-    <div
-      className={`hidden lg:flex items-center justify-center mt-[46px] transition-opacity duration-300 ${
-        visible ? 'opacity-100' : 'opacity-0'
-      }`}
+    <motion.div
+      initial={false}
+      animate={{ opacity: visible ? 1 : 0 }}
+      transition={{ duration: 0.3 }}
+      className="hidden lg:flex items-center justify-center mt-[46px]"
     >
       <svg
         width="44"
@@ -34,7 +36,7 @@ function FlowConnectorHorizontal({
         viewBox="0 0 44 24"
         fill="none"
         aria-hidden="true"
-        style={{ filter: `drop-shadow(0 0 4px ${color}40)` }}
+        style={{ filter: `drop-shadow(0 0 5px ${color}55)` }}
       >
         <line
           x1="2"
@@ -42,18 +44,18 @@ function FlowConnectorHorizontal({
           x2="35"
           y2="12"
           stroke={color}
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           className="animate-flow-dash"
         />
         <path
           d="M31 7L38 12L31 17"
           stroke={color}
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
-    </div>
+    </motion.div>
   );
 }
 
@@ -68,10 +70,11 @@ function FlowConnectorVertical({
 }) {
   const color = error ? '#DC2626' : uncertain ? '#B45309' : '#15803D';
   return (
-    <div
-      className={`flex justify-center py-1 transition-opacity duration-300 ${
-        visible ? 'opacity-100' : 'opacity-0'
-      }`}
+    <motion.div
+      initial={false}
+      animate={{ opacity: visible ? 1 : 0 }}
+      transition={{ duration: 0.3 }}
+      className="flex justify-center py-1"
     >
       <svg
         width="24"
@@ -79,7 +82,7 @@ function FlowConnectorVertical({
         viewBox="0 0 24 26"
         fill="none"
         aria-hidden="true"
-        style={{ filter: `drop-shadow(0 0 4px ${color}40)` }}
+        style={{ filter: `drop-shadow(0 0 5px ${color}55)` }}
       >
         <line
           x1="12"
@@ -87,18 +90,18 @@ function FlowConnectorVertical({
           x2="12"
           y2="19"
           stroke={color}
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           className="animate-flow-dash"
         />
         <path
           d="M7 15L12 21L17 15"
           stroke={color}
-          strokeWidth="2.2"
+          strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
-    </div>
+    </motion.div>
   );
 }
 
@@ -162,7 +165,7 @@ export function ClayTraceCanvas({
       if (current >= totalStages) {
         clearInterval(interval);
       }
-    }, 700);
+    }, 650);
 
     return () => clearInterval(interval);
   }, [trace.id, totalStages, autoPlay, playNonce]);
@@ -177,19 +180,15 @@ export function ClayTraceCanvas({
   trace.steps.forEach((s, idx) => stepIndexMap.set(s.id, idx + 1));
 
   function getCardStyle(step: TraceStep) {
-    const order = stepIndexMap.get(step.id) || 1;
-    const visible = revealedCount >= order;
     const isSelected = selectedStepId === step.id;
     const isErr = step.status === 'error';
 
-    return `cursor-pointer w-full text-left rounded-xl p-4 transition-all duration-500 ${
-      !visible
-        ? 'opacity-0 translate-y-2 pointer-events-none bg-white'
-        : isSelected
-          ? 'opacity-100 translate-y-0 bg-[#F3F1EC] shadow-md'
-          : isErr
-            ? 'opacity-100 translate-y-0 bg-[#FEF2F2] shadow-xs hover:shadow-sm'
-            : 'opacity-100 translate-y-0 bg-white shadow-xs hover:shadow-md'
+    return `cursor-pointer w-full text-left rounded-xl p-4 transition-shadow ${
+      isSelected
+        ? 'bg-[#F3F1EC] shadow-md'
+        : isErr
+          ? 'bg-[#FEF2F2] shadow-xs hover:shadow-sm'
+          : 'bg-white shadow-xs hover:shadow-md'
     }`;
   }
 
@@ -220,13 +219,20 @@ export function ClayTraceCanvas({
         </div>
       )}
 
-      {/* Fixed 5-track grid prevents layout shifts/glitches while cards fade in one-by-one */}
+      {/* Fixed 5-track grid prevents layout jump while Framer Motion fades cards in one-by-one */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_44px_1.15fr_44px_1fr] items-start gap-y-2">
         {/* Column 1: Customer Prompt */}
         <div className="min-w-0">
           {triggerStep && (
-            <button
+            <motion.button
               type="button"
+              initial={false}
+              animate={{
+                opacity: revealedCount >= 1 ? 1 : 0,
+                y: revealedCount >= 1 ? 0 : 8,
+              }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+              style={{ pointerEvents: revealedCount >= 1 ? 'auto' : 'none' }}
               onClick={() => onSelectStep(triggerStep.id)}
               className={getCardStyle(triggerStep)}
             >
@@ -242,7 +248,7 @@ export function ClayTraceCanvas({
               <p className="text-[14px] leading-relaxed text-[#5C5A55] mt-1">
                 {triggerStep.content}
               </p>
-            </button>
+            </motion.button>
           )}
         </div>
 
@@ -251,13 +257,13 @@ export function ClayTraceCanvas({
         {/* Column 2: Policy & Tools */}
         <div className="flex flex-col min-w-0">
           {runSteps.length === 0 ? (
-            <div
-              className={`bg-white rounded-xl p-4 text-[14px] text-[#5C5A55] transition-opacity duration-300 ${
-                revealedCount >= 2 ? 'opacity-100' : 'opacity-0'
-              }`}
+            <motion.div
+              initial={false}
+              animate={{ opacity: revealedCount >= 2 ? 1 : 0 }}
+              className="bg-white rounded-xl p-4 text-[14px] text-[#5C5A55]"
             >
               Direct reply without tool calls.
-            </div>
+            </motion.div>
           ) : (
             runSteps.map((step, idx) => {
               const order = stepIndexMap.get(step.id) || idx + 2;
@@ -266,11 +272,19 @@ export function ClayTraceCanvas({
                 ? stepIndexMap.get(nextStep.id) || order + 1
                 : 999;
               const isErr = step.status === 'error';
+              const visible = revealedCount >= order;
 
               return (
                 <div key={step.id}>
-                  <button
+                  <motion.button
                     type="button"
+                    initial={false}
+                    animate={{
+                      opacity: visible ? 1 : 0,
+                      y: visible ? 0 : 8,
+                    }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    style={{ pointerEvents: visible ? 'auto' : 'none' }}
                     onClick={() => onSelectStep(step.id)}
                     className={getCardStyle(step)}
                   >
@@ -291,7 +305,7 @@ export function ClayTraceCanvas({
                     <p className="text-[13px] leading-snug text-[#5C5A55] line-clamp-2 mt-1 font-code">
                       {step.content}
                     </p>
-                  </button>
+                  </motion.button>
                   {nextStep && (
                     <FlowConnectorVertical
                       visible={revealedCount >= nextOrder}
@@ -314,8 +328,15 @@ export function ClayTraceCanvas({
         {/* Column 3: Agent Reply & Real Outcome */}
         <div className="flex flex-col min-w-0">
           {replyStep && (
-            <button
+            <motion.button
               type="button"
+              initial={false}
+              animate={{
+                opacity: revealedCount >= replyOrder ? 1 : 0,
+                y: revealedCount >= replyOrder ? 0 : 8,
+              }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+              style={{ pointerEvents: revealedCount >= replyOrder ? 'auto' : 'none' }}
               onClick={() => onSelectStep(replyStep.id)}
               className={getCardStyle(replyStep)}
             >
@@ -331,7 +352,7 @@ export function ClayTraceCanvas({
               <p className="text-[14px] leading-relaxed text-[#5C5A55] line-clamp-3 mt-1">
                 {replyStep.content}
               </p>
-            </button>
+            </motion.button>
           )}
 
           <FlowConnectorVertical
@@ -340,15 +361,19 @@ export function ClayTraceCanvas({
             uncertain={isUncertain}
           />
 
-          <div
-            className={`rounded-xl p-4 transition-all duration-500 ${
-              !outcomeRevealed
-                ? 'opacity-0 translate-y-2 pointer-events-none bg-white'
-                : trace.outcome_record && !trace.outcome_record.verified
-                  ? 'opacity-100 translate-y-0 bg-[#FEF2F2] shadow-xs'
-                  : isUncertain
-                    ? 'opacity-100 translate-y-0 bg-[#FFFBEB] shadow-xs'
-                    : 'opacity-100 translate-y-0 bg-[#F2F7D6]/75 shadow-xs'
+          <motion.div
+            initial={false}
+            animate={{
+              opacity: outcomeRevealed ? 1 : 0,
+              y: outcomeRevealed ? 0 : 8,
+            }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className={`rounded-xl p-4 shadow-xs ${
+              trace.outcome_record && !trace.outcome_record.verified
+                ? 'bg-[#FEF2F2]'
+                : isUncertain
+                  ? 'bg-[#FFFBEB]'
+                  : 'bg-[#F2F7D6]/75'
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -383,13 +408,17 @@ export function ClayTraceCanvas({
                 ? trace.outcome_record.actual_state
                 : trace.evaluation.verdict_reason}
             </p>
-          </div>
+          </motion.div>
         </div>
       </div>
 
       {/* Inline Step Detail Panel */}
       {showInlineDetail && activeStep && (
-        <div className="animate-fade-up bg-white rounded-xl p-5 shadow-md space-y-2.5">
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-xl p-5 shadow-md space-y-2.5"
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="text-[15px] font-semibold text-[#111111]">
@@ -411,7 +440,7 @@ export function ClayTraceCanvas({
           <pre className="whitespace-pre-wrap break-words rounded-lg bg-[#FAF9F6] p-4 font-code text-[13px] leading-relaxed text-[#111111]">
             {activeStep.content}
           </pre>
-        </div>
+        </motion.div>
       )}
     </div>
   );

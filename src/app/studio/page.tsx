@@ -10,9 +10,10 @@ import {
 } from '@/types/agentScope';
 import { VerdictBadge } from '@/components/VerdictBadge';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
+import { RubberStamp } from '@/components/RubberStamp';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
-import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
 
@@ -89,7 +90,10 @@ export default function TracingStudioPage() {
         }
       }
     } catch {
-      setBackendError(true);
+      setTraces((prev) => {
+        if (prev.length === 0) setBackendError(true);
+        return prev;
+      });
     }
   }, []);
 
@@ -117,24 +121,6 @@ export default function TracingStudioPage() {
       return matchesVerdict && matchesSearch;
     });
   }, [traces, verdictFilter, searchQuery]);
-
-  async function handleTurnIntoTest(trace: InteractionTrace) {
-    if (regressionTests.some((r) => r.source_trace_id === trace.id)) return;
-    try {
-      const res = await fetch('/api/backend/regression-tests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ trace_id: trace.id }),
-      });
-      if (res.ok) {
-        const created: RegressionTest = await res.json();
-        setRegressionTests((prev) => [created, ...prev]);
-        setActiveTab('compare');
-      }
-    } catch (err) {
-      console.error('Failed to add regression test:', err);
-    }
-  }
 
   function handleNewTrace(newTrace: InteractionTrace) {
     setTraces((prev) => [newTrace, ...prev]);
@@ -168,10 +154,6 @@ export default function TracingStudioPage() {
       setSavingConfig(false);
     }
   }
-
-  const alreadyATest =
-    selectedTrace &&
-    regressionTests.some((r) => r.source_trace_id === selectedTrace.id);
 
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-[#111111] flex flex-col">
@@ -359,16 +341,6 @@ export default function TracingStudioPage() {
                       <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
                         ${selectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
                       </span>
-                      {selectedTrace.evaluation.verdict !== 'solved' && (
-                        <button
-                          onClick={() => handleTurnIntoTest(selectedTrace)}
-                          disabled={Boolean(alreadyATest)}
-                          className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#2E2C29] disabled:opacity-50"
-                        >
-                          {alreadyATest ? 'In test suite' : 'Turn failure into test'}
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -414,36 +386,20 @@ export default function TracingStudioPage() {
                       const isPass = dim.status === 'pass';
                       const isUncertain = dim.status === 'uncertain';
                       const cardStyle = isPass
-                        ? 'bg-[#F2F7D6]/60 border-[#86EFAC]'
+                        ? 'bg-[#F2F7D6]/55 border-[#86EFAC]'
                         : isUncertain
                           ? 'bg-[#FFFBEB] border-[#FCD34D]'
                           : 'bg-[#FEF2F2] border-[#FCA5A5]';
 
-                      const stampStyle = isPass
-                        ? 'border-[#15803D] text-[#15803D] bg-white'
-                        : isUncertain
-                          ? 'border-[#B45309] text-[#B45309] bg-white'
-                          : 'border-[#DC2626] text-[#DC2626] bg-white';
-
-                      const stampText = isPass
-                        ? 'PASS'
-                        : isUncertain
-                          ? 'NO LOG'
-                          : 'FAIL';
-
                       return (
                         <div
                           key={`${selectedTrace.id}-${label}`}
-                          className={`relative overflow-hidden rounded-xl border p-5 pr-24 min-h-[124px] shadow-xs ${cardStyle}`}
+                          className={`relative rounded-xl border p-5 pr-24 min-h-[120px] shadow-xs ${cardStyle}`}
                         >
-                          {/* Big Circular Animated Stamp in Top-Right Corner */}
-                          <div
-                            className={`animate-stamp absolute top-3 right-3 h-16 w-16 rounded-full border-4 border-double flex items-center justify-center shadow-sm pointer-events-none select-none ${stampStyle}`}
-                          >
-                            <span className="font-display text-[11px] font-bold tracking-widest">
-                              {stampText}
-                            </span>
-                          </div>
+                          <RubberStamp
+                            status={dim.status}
+                            stampKey={`${selectedTrace.id}-${label}`}
+                          />
 
                           <h4 className="text-base font-semibold text-[#111111]">
                             {label}
