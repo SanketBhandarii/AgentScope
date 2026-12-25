@@ -59,7 +59,7 @@ export default function LiveChatbotSandbox() {
   }, []);
 
   if (!mounted) {
-    return <div className="min-h-screen bg-[#FFFFEB]" />;
+    return null;
   }
 
   useEffect(() => {

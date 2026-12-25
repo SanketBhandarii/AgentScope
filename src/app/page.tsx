@@ -96,7 +96,7 @@ export default function AgentScopeDashboard() {
   }, [syncWorkspace]);
 
   if (!mounted) {
-    return <div className="min-h-screen bg-[#FFFFEB]" />;
+    return null;
   }
 
   const selectedTrace = useMemo(
