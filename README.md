@@ -1,181 +1,135 @@
 # AgentScope
 
-**AgentScope catches AI support agents that sound helpful while quietly failing customers.**
+**Did the support agent actually solve the customer's problem?** AgentScope compares what an AI agent told the customer with tool results, recorded business outcomes and the policy in effect at the time. Teams can investigate a single conversation, find recurring failures and decide whether to ship a new agent version.
 
-A chatbot saying *"Your refund has been processed!"* looks solved in a chat log—until you check the billing API and see it returned a `403 Error`. **AgentScope** records every step behind the reply, checks actual tool results and database records before calling an AI judge, and shows a startup team **exactly what broke, why it happened, and how to stop it from happening again**.
+[Quick start](#quick-start) · [90-second demo](DEMO.md) · [Import formats and release criteria](backend/DATASETS.md) · [Feature notes](FEATURES.md)
 
----
+## Follow a refund from reply to evidence
 
-## The Problem We Solve (In Plain English)
+Suppose an agent says, “I refunded your order and cancelled the shipment.” A single reply contains two promises. In the demo, the records tell different stories.
 
-When a startup launches an AI support chatbot, three silent failures happen in production:
+| Customer-facing promise | Recorded evidence | Finding |
+| --- | --- | --- |
+| Refund issued | Refund tool returned 403 and the outcome confirms failure | Contradicted. Investigate the false confirmation. |
+| Shipment cancelled | No cancellation record | Unverified. Look for the missing event before deciding. |
 
-1. **Fake Success (The Politeness Trap):** The backend tool fails (`403 Forbidden` or `504 Gateway Timeout`), but the chatbot still replies *"Done! Everything is updated."* Standard chat monitors mark this green because the reply sounds polite.
-2. **Policy & Role Drift:** Under pressure, the chatbot invents discounts, breaks company rules, or slips into unprofessional slang.
-3. **Missing Telemetry:** Logging breaks or a tool trace is incomplete. Guessing "Pass" or "Fail" hides bugs and misleads the team.
+Open **Incidents → Demo data** and inspect order **123** under **Promise vs reality**. Follow the refund result back to the original trace. Accuracy, completion, role and communication are assessed separately so a clear, courteous reply can still fail an outcome check.
 
-Instead of hiding everything behind one unexplained score like `7.2 / 10`, **AgentScope shows the full evidence chain** so engineers and non-technical founders can both see the truth in seconds.
+## Quick start
 
----
+Use Python 3.11 or newer, Node.js 20.9 or newer, npm and Git. Run the API and the web app in separate terminals. The commands below use port 3012 to match the demo links.
 
-## How AgentScope Solves Every Requirement
+~~~sh
+git clone https://github.com/SanketBhandarii/AgentScope.git
+cd AgentScope
+~~~
 
-| Challenge | How AgentScope Handles It |
-| :--- | :--- |
-| **Find out what happened behind a bad reply** | **Master-Detail Trace Table**: open `/studio` to scan interactions cleanly, then click any row to inspect **Workflow & Audit** (`Customer Prompt -> Policy Docs -> Tool Call -> Tool Result -> Agent Reply -> Outcome Check`), **Input & Output**, and **Attributes & DB**. |
-| **Separate real success from fake success** | **Stage 1 (Deterministic Evidence Verifier)** reads actual tool exit codes (`200`, `403`, `504`) and the real database state (`ORDERS_DB`) *before* any LLM judge runs. If the reply claims success when records show failure, it is immediately flagged **Fake success**. |
-| **Evaluate style and role** | The report separates accuracy, completion, role and communication. Agent and evaluator usage are recorded separately when available. |
-| **Handle missing records honestly** | When a required execution log or outcome record is missing, AgentScope **refuses to guess** and marks the trace **Uncertain** (*"Not enough proof"*). |
-| **Test a proposed rule** | Replay uses isolated orders. The release gate compares both versions on saved sandbox snapshots. An eligible rule requires explicit approval before activation. |
-| **Inspect recurring failures** | Open Incidents, choose a source and version, and follow the evidence links into individual interactions. |
+### 1. Start FastAPI
 
----
+From the repository root in PowerShell, run
 
-## System Architecture
-
-AgentScope is built as two connected apps talking over REST JSON (proxied cleanly through `/api/backend/*`):
-
-```mermaid
-flowchart LR
-  Customer["Customer or Judge (/sandbox)"] --> Agent["Gemini Tool-Calling Support Agent"]
-  Ext["External Chatbot (SDK / Webhook)"] --> Ingest["FastAPI Backend (/api/ingest or /api/sandbox/chat)"]
-  Agent <-->|"lookup, refund, address, replacement"| DB["Stateful Store Database (ORDERS_DB)"]
-  Agent --> Ingest
-  Ingest --> Stage1["1. Deterministic Evidence Verifier (Truth & Missing Log Check)"]
-  Stage1 --> Stage2["2. Gemini 3.5 Flash Lite Structured Judge (Policy, Role, Tone & Fix)"]
-  Stage2 --> Studio["AgentScope Studio (/studio)"]
-  Studio --> Regression["v1.0 vs v2.0 Regression Suite"]
-```
-
-### How a Single Request Flows End-to-End
-
-1. **Live Interaction (`/sandbox`) or Webhook Ingestion (`/api/ingest`):**
-   - In the `/sandbox` chatbot, a customer sends a message. Gemini calls real Python store functions (`lookup_order`, `process_refund`, `update_address`, `create_replacement`) against `ORDERS_DB`.
-   - You can toggle between **`v1.0` (Legacy / Unguarded)**—which reproduces common real-world chatbot failures like promising refunds after tool errors—and **`v2.0` (Policy Grounded)**—which strictly respects tool statuses and company policy.
-2. **Stage 1 — Deterministic Evidence Verifier (`evidence_verifier.py`):**
-   - Scans tool output statuses (`ok`, `error`, `missing`), compares claims in the agent's final reply against tool errors and `OutcomeRecord.verified`, and distinguishes an honest policy refusal (`403` explained clearly) from a **Fake success**.
-   - If execution records are missing, it short-circuits to **Uncertain** so an LLM never hallucinates a pass.
-3. **Stage 2 — Structured Gemini Judge (`gemini_judge.py`):**
-   - Uses Google GenAI (`gemini-3.5-flash-lite`) with Pydantic structured output (`GeminiJudgeOutput`) to evaluate policy accuracy, persona consistency, and communication tone, and writes concrete **Root Cause & Recommended Fix** steps.
-   - Includes a deterministic offline fallback (`_fallback_judge`) so verification still degrades safely if the LLM API is unavailable.
-4. **Live Studio UI (`/studio`):**
-   - Polls `/api/backend/workspace` every 3 seconds so messages typed in `/sandbox` appear automatically in Studio with animated step-by-step playback, SVG `PASS` / `FAIL` / `NO LOG` stamps, `Claimed vs Reality` mismatch callouts, and `v1 vs v2` regression tracking.
-
----
-
-## Running paired regressions
-
-1. Open the sandbox and save at least five distinct customer turns. Each turn records the original order state and conversation history.
-2. Open **Studio → Release gate → Run regression tests**. Select up to 20 snapshots and optionally enter a proposed guardrail. The runner uses the current workspace policy and makes real Gemini calls for both versions.
-3. Review the decision and open either run for each case. The runner saves a full suite in one SQLite transaction. Active job status is local to one backend process. Completed suites remain available after restarting.
-4. To activate a rule, review its text and select **Approve and activate on v2.0**. Approval requires a passing default comparison, every candidate case solved, unchanged settings and the exact tested rule. Changing the company, policy or expected behavior clears active rules.
-
-See [dataset and release documentation](backend/DATASETS.md) for import formats and decision criteria. Without a key, use demo incidents, deterministic checks and saved comparisons. Run this prototype on localhost. It has no multi-user authentication or role-based approval permissions.
-
----
----
-
-## Tech Stack
-
-| Layer | Technologies Used |
-| :--- | :--- |
-| **Frontend UI** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4 |
-| **Motion & Interactive UI** | Framer Motion (step-by-step workflow & stamp animations), Lucide icons, OriginKit WebGL2 interactive components (`tincture-slosh` & `plush-tile` with safe fallback) |
-| **Backend API** | Python, FastAPI, Uvicorn, Pydantic v2, `python-dotenv` |
-| **AI & Tool Calling** | Google GenAI Python SDK (`google-genai`), `gemini-3.5-flash-lite` (function calling + structured JSON evaluation) |
-
----
-
-## Project Structure
-
-```text
-AgentScope/
-├── backend/
-│   └── app/
-│       ├── main.py                      # FastAPI routes (/api/workspace, /api/sandbox/chat, /api/ingest, etc.)
-│       ├── data/seed_data.py            # Default startup scenario, policy rules, and initial traces
-│       ├── models/schemas.py            # Pydantic models for steps, outcomes, evaluations & config
-│       └── services/
-│           ├── store_tools.py           # Stateful ORDERS_DB & real store tools (refund, address, lookup, replace)
-│           ├── sandbox_agent.py         # Live Gemini function-calling agent (baseline vs candidate)
-│           ├── evidence_verifier.py     # Stage 1: Deterministic claim-vs-evidence & missing-record checker
-│           ├── gemini_judge.py          # Stage 2: Gemini 3.5 Flash Lite structured judge + fallback
-│           └── eval_pipeline.py         # Combines Stage 1 + Stage 2 into verdict, metrics & fix guidance
-└── src/
-    ├── app/
-    │   ├── page.tsx                     # Overview landing page & interactive preview
-    │   ├── studio/page.tsx              # Main observability studio (Traces, v1 vs v2, Policy & SDK)
-    │   └── sandbox/page.tsx             # Live customer chatbot tab for testing & judging
-    ├── components/
-    │   ├── ClayTraceCanvas.tsx          # Animated workflow pipeline with step inspection
-    │   ├── RubberStamp.tsx              # SVG PASS / FAIL / NO LOG verification seal
-    │   ├── VerdictBadge.tsx             # Clear verdict pills (Solved, Fake success, Failed, Uncertain)
-    │   ├── TinctureSloshButton.tsx      # OriginKit WebGL2 liquid pill button (with CSS fallback)
-    │   ├── PlushTileCard.tsx            # OriginKit WebGL2 showcase card (with image fallback)
-    │   ├── LiveSimulatorModal.tsx       # Quick scenario simulator modal
-    │   └── UploadTraceModal.tsx         # Upload/evaluate raw JSON interaction logs
-    └── types/agentScope.ts              # Shared TypeScript interfaces matching FastAPI schemas
-```
-
----
-
-## Local Setup & Running
-
-### 1. Start the FastAPI Backend (`port 8000`)
-
-Create `backend/.env`:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-Install dependencies and launch FastAPI:
-
-```bash
+~~~powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+~~~
 
-Interactive Swagger API docs run at `http://127.0.0.1:8000/docs`.
+On macOS or Linux, use
 
-### 2. Start the Next.js Frontend (`port 3000`)
+~~~sh
+cd backend
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+~~~
 
-From the repository root:
+Check [API health](http://127.0.0.1:8000/api/health). The first launch creates the SQLite database and seeds demo records.
 
-```bash
+### 2. Start Next.js
+
+In a second terminal at the repository root, run
+
+~~~sh
 npm ci --legacy-peer-deps
+npm run dev -- --hostname 127.0.0.1 --port 3012
+~~~
+
+Open [Studio](http://127.0.0.1:3012/studio) or the [Sandbox](http://127.0.0.1:3012/sandbox). For a production build, run `npm run build` followed by `npm run start -- --hostname 127.0.0.1 --port 3012` instead of the dev command.
+
+### 3. Optional Gemini setup
+
+You can inspect saved traces, import records, run local evidence checks, simulate policy changes and compare saved versions without a key. Semantic assessments can remain **Uncertain** when Gemini is unavailable.
+
+For live sandbox conversations, model-assisted evaluation, generated probes and fresh paired regression runs, create `backend/.env` with this entry and restart FastAPI.
+
+~~~dotenv
+GEMINI_API_KEY=your_key_here
+~~~
+
+Keep the key on the backend. The health field `gemini_configured` indicates that a value is present. A successful live request is needed to confirm provider access. With Gemini enabled, evaluation may send conversation and policy content to the provider and incur usage charges.
+
+## Try the recorded release demo
+
+1. Open [Release gate](http://127.0.0.1:3012/studio?tab=compare) and choose **Compare saved runs**. If **Demo · Store rollout** is missing, use **Import data → Load release demo · 5 pairs → Preview dataset → Import and evaluate**.
+2. Compare **v1.0** with **v2.0**. The [synthetic dataset](public/release-demo.json) shows mean latency falling from 1.80 s to 1.20 s and mean cost falling from $0.020 to $0.015. These are sample inputs.
+3. Inspect order **710**. The candidate confirms a refund after a failed tool call. That false confirmation triggers **HOLD** even though the candidate is faster and cheaper.
+
+The default gate requires five matched pairs and a 90% resolution rate. Known blockers take priority. Unresolved evidence gaps can produce **INSUFFICIENT EVIDENCE**. **SHIP** means the recorded suite passed the configured checks. Deployment remains a separate decision.
+
+### Test a proposed policy
+
+Open [Policy impact](http://127.0.0.1:3012/studio?tab=impact), enter the **complete draft policy** and choose **Simulate impact**. For a refund example, try `Refunds are allowed within 30 days.` against a saved claim that promised 30 days under a seven-day policy.
+
+Review the original and proposed passages side by side. A newly supported claim can still carry an expired citation. Omitting an existing rule can remove support. The simulator checks exact wording and simple English eligibility periods, reports traces without historical policy evidence separately and leaves saved evaluations and live policy unchanged.
+
+### Evaluate fresh interactions
+
+1. Set the company, policy and expected behavior in **Policy & SDK**.
+2. Preview JSON, JSONL or CSV in **Import data**. Use a stable `external_id` for retries. For comparisons, supply `suite_id`, `case_id` and `agent_version` for each matched case.
+3. Choose **Imported & webhook** in [Incidents](http://127.0.0.1:3012/studio?tab=incidents). Inspect recurring failures, open a trace and check its tool events, business outcomes and policy citations.
+4. For a live regression, save at least five distinct sandbox turns. In **Release gate → Run regression tests**, select up to 20 snapshots. Both versions run against isolated order state. Activating a tested guardrail on v2.0 requires a qualifying result and explicit approval.
+
+See the [dataset guide](backend/DATASETS.md) for payloads, duplicate handling, matching rules and optional cost and latency budgets.
+
+## Architecture and API
+
+~~~mermaid
+flowchart LR
+    UI[Next.js Studio and Sandbox] -->|/api/backend/*| API[FastAPI]
+    External[External agent] -->|POST /api/ingest| API
+    API --> Checks[Tool, outcome and policy checks]
+    Checks --> Judge[Optional Gemini evaluation]
+    Checks --> Store[(SQLite)]
+    Judge --> Store
+    Store --> Reports[Incidents, policy impact and release comparisons]
+    Reports --> API
+~~~
+
+Next.js proxies `/api/backend/*` to `http://127.0.0.1:8000/api/*`. Set `AGENTSCOPE_API_ORIGIN` before starting development or building the frontend to change the backend origin. The [interactive API reference](http://127.0.0.1:8000/docs) includes request and response schemas.
+
+| Task | Direct FastAPI endpoints |
+| --- | --- |
+| Check service and workspace | `GET /api/health`, `GET /api/workspace` |
+| Record an interaction | `POST /api/ingest`, `POST /api/sandbox/chat` |
+| Validate and import a dataset | `POST /api/datasets/preview`, `POST /api/datasets/import` |
+| Inspect evidence | `GET /api/traces/{trace_id}/promises`, `GET /api/traces/{trace_id}/grounding` |
+| Investigate and simulate | `GET /api/incidents`, `POST /api/policy/impact` |
+| Compare saved runs or start a new job | `POST /api/releases/compare`, `POST /api/regression-tests/jobs` |
+
+**Local data.** The default database, `backend/agentscope.sqlite3`, stores conversations, settings and replay snapshots in plaintext. Keep it private. Set `AGENTSCOPE_DB_PATH` to use a different file in an existing directory. Live sandbox orders and active job status are process-local. Completed suites persist across restarts.
+
+## Development checks
+
+Run the backend tests from `backend/` with the virtual environment activated.
+
+~~~sh
+python -m unittest discover -s tests
+~~~
+
+Run frontend checks from the repository root.
+
+~~~sh
+npm run lint
 npm run build
-npm run start
-```
-
-*(For local development with hot reload, you can run `npm run dev`.)*
-
-### 3. Open the App
-
-- **Overview:** `http://localhost:3000`
-- **AgentScope Studio (Dashboard):** `http://localhost:3000/studio`
-- **Live Chatbot Sandbox:** `http://localhost:3000/sandbox`
-
----
-
-## API Reference
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/health` | Check backend health, Gemini API key status, and trace counts |
-| `GET` | `/api/workspace` | Get active company setup, traces, and regression tests |
-| `POST` | `/api/workspace/config` | Update company name, scenario summary, policy docs, and expected behavior live |
-| `POST` | `/api/sandbox/chat` | Send a live customer chat message, run Gemini tool calls, and auto-evaluate |
-| `GET` | `/api/sandbox/orders` | Inspect current in-memory `ORDERS_DB` state |
-| `POST` | `/api/sandbox/reset` | Reset `ORDERS_DB` to its clean demo state |
-| `POST` | `/api/ingest` | Webhook/SDK endpoint to trace and evaluate external agents |
-| `POST` | `/api/evaluate` | Evaluate an uploaded JSON interaction trace |
-| `POST` | `/api/evaluate/batch` | Batch evaluate multiple uploaded traces |
-| `POST` | `/api/regression-tests` | Promote any failed trace into a `v1.0` vs `v2.0` regression test |
-| `POST` | `/api/traces/{trace_id}/counterfactual-replay` | Propose a rule and replay in isolation. Imported cases without snapshots are simulations. |
-| `POST` | `/api/workspace/autoprobe` | Generate 3 tricky policy-trap prompts using Gemini and test `v1.0` live |
-| `POST` | `/api/traces/clear` | Clear trace table for a clean live evaluation run |
-| `POST` | `/api/simulate-live` | Trigger one-click demo scenarios (`refund_expired`, `address_timeout`, `missing_warranty_log`, etc.) |
+~~~
