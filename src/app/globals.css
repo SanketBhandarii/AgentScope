@@ -33,37 +33,15 @@ select,
   cursor: pointer;
 }
 
-@keyframes drawLineX {
-  from {
-    stroke-dashoffset: 48;
-    opacity: 0.2;
-  }
+@keyframes flowDash {
   to {
-    stroke-dashoffset: 0;
-    opacity: 1;
+    stroke-dashoffset: -24;
   }
 }
 
-@keyframes drawLineY {
-  from {
-    stroke-dashoffset: 28;
-    opacity: 0.2;
-  }
-  to {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-}
-
-@keyframes cardArrive {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.animate-flow-dash {
+  stroke-dasharray: 6 6;
+  animation: flowDash 0.85s linear infinite;
 }
 
 @keyframes stampPop {
@@ -90,20 +68,6 @@ select,
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.animate-draw-x {
-  stroke-dasharray: 48;
-  animation: drawLineX 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-draw-y {
-  stroke-dasharray: 28;
-  animation: drawLineY 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-card-arrive {
-  animation: cardArrive 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-stamp {
