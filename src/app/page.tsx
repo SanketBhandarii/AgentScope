@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { InteractionTrace, WorkspaceContext } from '@/types/agentScope';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
+import { TinctureSloshButton } from '@/components/TinctureSloshButton';
 import { ArrowRight, ArrowUpRight, Check, Copy } from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
@@ -91,22 +92,23 @@ export default function ClayLandingPage() {
               </kbd>
             </div>
 
-            <a
+            <TinctureSloshButton
               href="/sandbox"
               target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 bg-[#F0EEEB] text-[#171717] px-4 py-2 rounded-[12px] text-[14px] font-medium hover:bg-[#F3F1EC] transition-colors"
+              variant="light"
+              className="px-4 py-2 text-[14px]"
             >
               Live chatbot
               <ArrowUpRight className="w-3.5 h-3.5" />
-            </a>
+            </TinctureSloshButton>
 
-            <Link
+            <TinctureSloshButton
               href="/studio"
-              className="inline-flex items-center justify-center bg-[#0A0A0A] text-white px-4 py-2 rounded-[12px] text-[14px] font-medium hover:bg-[#2E2C29] transition-colors"
+              variant="dark"
+              className="px-4 py-2 text-[14px]"
             >
               Start tracing
-            </Link>
+            </TinctureSloshButton>
           </div>
         </div>
       </header>
@@ -122,22 +124,23 @@ export default function ClayLandingPage() {
               Verify whether support agents actually solved customer requests in minutes. Trace, audit, and catch false completions in one place.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
-              <Link
+              <TinctureSloshButton
                 href="/studio"
-                className="inline-flex items-center justify-center gap-2 bg-[#0A0A0A] text-white px-6 py-3 rounded-[12px] text-[14px] font-medium hover:bg-[#2E2C29] transition-colors"
+                variant="dark"
+                className="px-6 py-3 text-[14px]"
               >
                 Start tracing
                 <ArrowRight className="w-4 h-4" />
-              </Link>
-              <a
+              </TinctureSloshButton>
+              <TinctureSloshButton
                 href="/sandbox"
                 target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-[#F0EEEB] text-[#171717] px-6 py-3 rounded-[12px] text-[14px] font-medium hover:bg-[#F3F1EC] transition-colors"
+                variant="light"
+                className="px-6 py-3 text-[14px]"
               >
                 Open live chatbot
                 <ArrowUpRight className="w-4 h-4" />
-              </a>
+              </TinctureSloshButton>
             </div>
           </div>
 

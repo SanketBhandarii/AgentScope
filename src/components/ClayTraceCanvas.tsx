@@ -185,7 +185,7 @@ export function ClayTraceCanvas({
 
     return `cursor-pointer w-full text-left rounded-xl p-4 transition-shadow ${
       isSelected
-        ? 'bg-[#F3F1EC] shadow-md'
+        ? 'bg-white border border-[#D1CEC5] shadow-[0_8px_24px_rgba(17,17,17,0.09)]'
         : isErr
           ? 'bg-[#FEF2F2] shadow-xs hover:shadow-sm'
           : 'bg-white shadow-xs hover:shadow-md'
@@ -206,12 +206,12 @@ export function ClayTraceCanvas({
           <span>
             {revealedCount < totalStages
               ? `Step ${revealedCount} of ${totalStages} running...`
-              : 'Simulation complete · Click any card to inspect full text'}
+              : ''}
           </span>
           <button
             type="button"
             onClick={() => setPlayNonce((n) => n + 1)}
-            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#111111] shadow-xs hover:bg-[#F3F1EC]"
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#111111] shadow-xs hover:bg-[#FAF9F6]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Replay

@@ -11,6 +11,7 @@ import {
 import { VerdictBadge } from '@/components/VerdictBadge';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
 import { RubberStamp } from '@/components/RubberStamp';
+import { TinctureSloshButton } from '@/components/TinctureSloshButton';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
 import { ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
@@ -196,30 +197,32 @@ export default function TracingStudioPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <a
+            <TinctureSloshButton
               href="/sandbox"
               target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 bg-[#F0EEEB] text-[#171717] px-4 py-2 rounded-lg text-[13px] font-medium hover:bg-[#E5E3DC] transition-colors"
+              variant="light"
+              className="px-4 py-2 text-[13px]"
             >
               Open Live Chatbot
               <ArrowUpRight className="w-4 h-4" />
-            </a>
+            </TinctureSloshButton>
 
-            <button
+            <TinctureSloshButton
               onClick={() => setIsSimOpen(true)}
-              className="cursor-pointer inline-flex items-center gap-1.5 bg-[#2F54EB] text-white px-4 py-2 rounded-lg text-[13px] font-medium hover:opacity-90 transition-opacity"
+              variant="blue"
+              className="px-4 py-2 text-[13px]"
             >
               <Plus className="w-4 h-4" />
               Simulate
-            </button>
+            </TinctureSloshButton>
 
-            <button
+            <TinctureSloshButton
               onClick={() => setIsUploadOpen(true)}
-              className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-[13px] font-medium hover:bg-[#2E2C29] transition-colors"
+              variant="dark"
+              className="px-4 py-2 text-[13px]"
             >
               Upload trace
-            </button>
+            </TinctureSloshButton>
           </div>
         </div>
       </header>
@@ -273,8 +276,8 @@ export default function TracingStudioPage() {
                         }}
                         className={`cursor-pointer w-full text-left rounded-xl p-4 transition-all ${
                           isSelected
-                            ? 'bg-[#F3F1EC] shadow-md'
-                            : 'bg-white shadow-xs hover:bg-[#FAF9F6] hover:shadow-sm'
+                            ? 'bg-white border border-[#D1CEC5] shadow-[0_8px_24px_rgba(17,17,17,0.08)]'
+                            : 'bg-[#FFFFFF]/65 border border-[#E5E3DC]/70 hover:bg-white hover:shadow-xs'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -306,9 +309,6 @@ export default function TracingStudioPage() {
                       </h2>
                       <VerdictBadge verdict={selectedTrace.evaluation.verdict} size="md" />
                     </div>
-                    <span className="text-xs text-[#5C5A55]">
-                      Click any step box to inspect its full text
-                    </span>
                   </div>
 
                   <div className="bg-[#FAF9F6]">
