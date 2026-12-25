@@ -1,30 +1,29 @@
 import type { Metadata } from 'next';
-import { DM_Sans, DM_Serif_Display, Plus_Jakarta_Sans } from 'next/font/google';
+import { Inter, Plus_Jakarta_Sans, Space_Mono } from 'next/font/google';
 import './globals.css';
-
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  variable: '--font-dm-sans',
-  weight: ['400', '500', '700'],
-});
-
-const dmSerif = DM_Serif_Display({
-  subsets: ['latin'],
-  variable: '--font-dm-serif',
-  weight: ['400'],
-  style: ['normal', 'italic'],
-});
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-plus-jakarta',
-  weight: ['400', '500', '600', '700'],
+  variable: '--font-display',
+  weight: ['500', '600', '700'],
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-body',
+  weight: ['400', '500', '600'],
+});
+
+const spaceMono = Space_Mono({
+  subsets: ['latin'],
+  variable: '--font-code',
+  weight: ['400', '700'],
 });
 
 export const metadata: Metadata = {
-  title: 'AgentScope — AI Agent Reliability & Lie Detector',
+  title: 'AgentScope — AI Agent Observability & Evidence Verification',
   description:
-    'Observe, verify, and evaluate AI support agents with evidence-backed verdicts.',
+    'Trace AI support agents, verify claims against real tool outputs, and catch fake successes before customers do.',
 };
 
 export default function RootLayout({
@@ -36,11 +35,11 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${dmSans.variable} ${dmSerif.variable} ${plusJakarta.variable}`}
+      className={`${plusJakarta.variable} ${inter.variable} ${spaceMono.variable}`}
     >
       <body
         suppressHydrationWarning
-        className="bg-[#FFFFEB] text-[#1A1A1A] font-body antialiased selection:bg-[#F0D7FF] selection:text-[#1A1A1A]"
+        className="bg-[#FFFFFF] text-[#111111] font-body antialiased selection:bg-[#E0F2FE] selection:text-[#111111]"
       >
         {children}
       </body>

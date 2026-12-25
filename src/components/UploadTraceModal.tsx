@@ -138,15 +138,15 @@ export function UploadTraceModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1A1A]/40 backdrop-blur-xs p-4">
-      <div className="w-full max-w-xl rounded-2xl border-2 border-[#1A1A1A] bg-[#FFFFEB] p-6 shadow-[4px_4px_0px_#1A1A1A] max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-[#E4E4D0] pb-3">
-          <h2 className="font-display text-lg font-bold text-[#1A1A1A]">
-            Upload trace
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4">
+      <div className="w-full max-w-xl rounded-2xl border border-[#E5E3DC] bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-[#E5E3DC] pb-3.5">
+          <h2 className="font-display text-lg font-semibold text-[#111111]">
+            Upload trace record
           </h2>
           <button
             onClick={onClose}
-            className="rounded-full p-1 text-[#4A4A43] hover:bg-[#F6F6E0]"
+            className="rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -154,7 +154,7 @@ export function UploadTraceModal({
 
         <div className="mt-4 space-y-4">
           <div className="flex items-center justify-between">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#1A1A1A] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F6F6E0]">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3.5 py-2 text-xs font-medium text-[#111111] hover:bg-[#F3F1EC]">
               <FileUp className="h-3.5 w-3.5" />
               Choose JSON file
               <input
@@ -170,9 +170,9 @@ export function UploadTraceModal({
               onClick={() =>
                 setJsonInput(JSON.stringify(SAMPLE_FRESH_PAYLOAD, null, 2))
               }
-              className="text-xs font-semibold text-[#034F46] hover:underline"
+              className="text-xs font-medium text-[#2F54EB] hover:underline"
             >
-              Load sample
+              Load sample payload
             </button>
           </div>
 
@@ -180,7 +180,7 @@ export function UploadTraceModal({
             rows={9}
             value={jsonInput}
             onChange={(e) => setJsonInput(e.target.value)}
-            className="w-full rounded-xl border border-[#E4E4D0] bg-white p-3 font-mono text-xs text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
+            className="w-full rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs text-[#111111] focus:border-[#0A0A0A] focus:outline-none"
           />
 
           <textarea
@@ -188,11 +188,11 @@ export function UploadTraceModal({
             value={policyDocs}
             onChange={(e) => setPolicyDocs(e.target.value)}
             placeholder="Company policy documents..."
-            className="w-full rounded-xl border border-[#E4E4D0] bg-white p-3 text-xs text-[#1A1A1A] focus:border-[#1A1A1A] focus:outline-none"
+            className="w-full rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3 text-xs text-[#111111] focus:border-[#0A0A0A] focus:outline-none"
           />
 
           {error && (
-            <div className="rounded-lg bg-[#FFF1EE] px-3 py-2 text-xs text-[#9A240C]">
+            <div className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">
               {error}
             </div>
           )}
@@ -200,14 +200,14 @@ export function UploadTraceModal({
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               onClick={onClose}
-              className="rounded-full px-4 py-2 text-xs font-semibold text-[#4A4A43] hover:bg-[#F6F6E0]"
+              className="rounded-lg px-4 py-2 text-xs font-medium text-[#5C5A55] hover:bg-[#F3F1EC]"
             >
               Cancel
             </button>
             <button
               onClick={handleEvaluate}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#034F46] px-5 py-2 text-xs font-semibold text-[#FFFFEB] hover:bg-[#023b34] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -215,7 +215,7 @@ export function UploadTraceModal({
                   Evaluating...
                 </>
               ) : (
-                'Evaluate'
+                'Evaluate trace'
               )}
             </button>
           </div>

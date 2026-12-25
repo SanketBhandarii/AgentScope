@@ -41,7 +41,9 @@ backend/.env*
 
 # local design & scratch references
 design_ref/
+design_ref_clay/
 stitch_wispr_flow_landing_clone.zip
+stitch_clay_workflows_ui_replica.zip
 DISCUSSIONS.md
 
 # vercel

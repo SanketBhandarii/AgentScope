@@ -52,15 +52,15 @@ export function LiveSimulatorModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1A1A]/40 backdrop-blur-xs p-4">
-      <div className="w-full max-w-md rounded-2xl border-2 border-[#1A1A1A] bg-[#FFFFEB] p-6 shadow-[4px_4px_0px_#1A1A1A]">
-        <div className="flex items-center justify-between border-b border-[#E4E4D0] pb-3">
-          <h2 className="font-display text-lg font-bold text-[#1A1A1A]">
-            Simulate interaction
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#E5E3DC] bg-white p-6 shadow-xl">
+        <div className="flex items-center justify-between border-b border-[#E5E3DC] pb-3.5">
+          <h2 className="font-display text-lg font-semibold text-[#111111]">
+            Run quick simulation
           </h2>
           <button
             onClick={onClose}
-            className="rounded-full p-1 text-[#4A4A43] hover:bg-[#F6F6E0]"
+            className="rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -71,10 +71,10 @@ export function LiveSimulatorModal({
             <button
               type="button"
               onClick={() => setAgentVersion('v1.0')}
-              className={`rounded-xl border p-3 text-left text-xs font-semibold transition ${
+              className={`rounded-xl border p-3 text-left text-xs font-medium transition ${
                 agentVersion === 'v1.0'
-                  ? 'border-2 border-[#1A1A1A] bg-[#FFF1EE]'
-                  : 'border-[#E4E4D0] bg-white'
+                  ? 'border-2 border-[#0A0A0A] bg-[#FEE2E2]/40 text-[#111111]'
+                  : 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5C5A55]'
               }`}
             >
               Agent v1.0 (Old)
@@ -82,10 +82,10 @@ export function LiveSimulatorModal({
             <button
               type="button"
               onClick={() => setAgentVersion('v2.0')}
-              className={`rounded-xl border p-3 text-left text-xs font-semibold transition ${
+              className={`rounded-xl border p-3 text-left text-xs font-medium transition ${
                 agentVersion === 'v2.0'
-                  ? 'border-2 border-[#1A1A1A] bg-[#34D399]/15'
-                  : 'border-[#E4E4D0] bg-white'
+                  ? 'border-2 border-[#0A0A0A] bg-[#F2F7D6] text-[#3F520A]'
+                  : 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5C5A55]'
               }`}
             >
               Agent v2.0 (Fixed)
@@ -100,8 +100,8 @@ export function LiveSimulatorModal({
                 onClick={() => setScenario(sc.id)}
                 className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-sm font-medium transition ${
                   scenario === sc.id
-                    ? 'border-2 border-[#1A1A1A] bg-[#F0D7FF]/50'
-                    : 'border-[#E4E4D0] bg-white hover:bg-[#F6F6E0]'
+                    ? 'border-2 border-[#0A0A0A] bg-[#FAF9F6] text-[#111111]'
+                    : 'border-[#E5E3DC] bg-white text-[#5C5A55] hover:bg-[#FAF9F6]'
                 }`}
               >
                 {sc.label}
@@ -110,7 +110,7 @@ export function LiveSimulatorModal({
           </div>
 
           {error && (
-            <div className="rounded-lg bg-[#FFF1EE] px-3 py-2 text-xs text-[#9A240C]">
+            <div className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">
               {error}
             </div>
           )}
@@ -118,14 +118,14 @@ export function LiveSimulatorModal({
           <div className="flex justify-end gap-2 pt-2">
             <button
               onClick={onClose}
-              className="rounded-full px-4 py-2 text-xs font-semibold text-[#4A4A43] hover:bg-[#F6F6E0]"
+              className="rounded-lg px-4 py-2 text-xs font-medium text-[#5C5A55] hover:bg-[#F3F1EC]"
             >
               Cancel
             </button>
             <button
               onClick={handleRun}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#034F46] px-5 py-2 text-xs font-semibold text-[#FFFFEB] hover:bg-[#023b34] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F54EB] px-5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -135,7 +135,7 @@ export function LiveSimulatorModal({
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5" />
-                  Run
+                  Run simulation
                 </>
               )}
             </button>

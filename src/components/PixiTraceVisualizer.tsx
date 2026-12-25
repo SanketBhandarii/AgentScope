@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { OutcomeRecord, TraceStep, VerdictStatus } from '@/types/agentScope';
 
@@ -39,9 +39,7 @@ export function PixiTraceVisualizer({
     onSelectRef.current = onSelectStep;
   }, [onSelectStep]);
 
-  const drawScene = useRef<() => void>(() => {});
-
-  drawScene.current = () => {
+  const drawScene = useCallback(() => {
     const app = appRef.current;
     const scene = sceneRef.current;
     const container = containerRef.current;
@@ -65,20 +63,20 @@ export function PixiTraceVisualizer({
       });
     }
 
-    const boxWidth = 112;
+    const boxWidth = 116;
     const minGap = 28;
-    const marginX = 76;
+    const marginX = 78;
     const minCanvasWidth = stages.length * (boxWidth + minGap) + marginX;
     const parentWidth = container.parentElement?.clientWidth || 720;
     const width = Math.max(parentWidth, minCanvasWidth);
-    const height = 165;
+    const height = 168;
 
     app.renderer.resize(width, height);
     container.style.width = `${width}px`;
 
     const usableW = width - marginX * 2;
     const spacing = stages.length > 1 ? usableW / (stages.length - 1) : 0;
-    const centerY = 82;
+    const centerY = 84;
 
     const lines = new Graphics();
     for (let i = 0; i < stages.length - 1; i++) {
@@ -86,12 +84,12 @@ export function PixiTraceVisualizer({
       const x2 = marginX + (i + 1) * spacing;
       const isErr = stages[i + 1].status === 'error';
       const isWarn = stages[i + 1].status === 'missing';
-      const color = isErr ? 0xff6c4c : isWarn ? 0xffa946 : 0x034f46;
+      const color = isErr ? 0xb91c1c : isWarn ? 0xb45309 : 0x2f54eb;
 
       lines.moveTo(x1, centerY).lineTo(x2, centerY).stroke({
-        width: 2.5,
+        width: 2,
         color,
-        alpha: 0.4,
+        alpha: 0.35,
       });
     }
     scene.addChild(lines);
@@ -107,11 +105,11 @@ export function PixiTraceVisualizer({
 
       const box = new Graphics();
       box
-        .roundRect(x - boxWidth / 2, centerY - 26, boxWidth, 52, 12)
-        .fill(isErr ? 0xfff1ee : isWarn ? 0xfff8eb : isSelected ? 0xf0d7ff : 0xffffff)
+        .roundRect(x - boxWidth / 2, centerY - 26, boxWidth, 52, 10)
+        .fill(isErr ? 0xfee2e2 : isWarn ? 0xfef3c7 : isSelected ? 0xe0f2fe : 0xffffff)
         .stroke({
-          width: isSelected ? 2.5 : 1.5,
-          color: isErr ? 0xff6c4c : isWarn ? 0xffa946 : 0x1a1a1a,
+          width: isSelected ? 2 : 1,
+          color: isErr ? 0xb91c1c : isWarn ? 0xb45309 : isSelected ? 0x0a0a0a : 0xe5e3dc,
         });
       box.eventMode = 'static';
       box.cursor = 'pointer';
@@ -125,10 +123,10 @@ export function PixiTraceVisualizer({
       const label = new Text({
         text: st.title,
         style: new TextStyle({
-          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          fontFamily: 'Inter, sans-serif',
           fontSize: 11,
-          fontWeight: '700',
-          fill: isErr ? 0x9a240c : 0x1a1a1a,
+          fontWeight: '600',
+          fill: isErr ? 0xb91c1c : 0x111111,
         }),
       });
       label.anchor.set(0.5);
@@ -138,10 +136,10 @@ export function PixiTraceVisualizer({
       const sub = new Text({
         text: st.sub,
         style: new TextStyle({
-          fontFamily: 'Plus Jakarta Sans, sans-serif',
+          fontFamily: 'Space Mono, monospace',
           fontSize: 10,
-          fontWeight: '500',
-          fill: 0x4a4a43,
+          fontWeight: '400',
+          fill: 0x5c5a55,
         }),
       });
       sub.anchor.set(0.5);
@@ -156,14 +154,19 @@ export function PixiTraceVisualizer({
       count: stages.length,
       color:
         verdict === 'fake_success' || verdict === 'failed'
-          ? 0xff6c4c
+          ? 0xb91c1c
           : verdict === 'uncertain'
-            ? 0xffa946
-            : 0x034f46,
+            ? 0xb45309
+            : 0x2f54eb,
     };
-  };
+  }, [steps, verdict, outcomeRecord, selectedStepId]);
 
-  // Initialize single PixiJS instance once on mount
+  const drawRef = useRef(drawScene);
+  useEffect(() => {
+    drawRef.current = drawScene;
+    drawScene();
+  }, [drawScene]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -177,8 +180,8 @@ export function PixiTraceVisualizer({
         const app = new Application();
         await app.init({
           width: Math.max(container.parentElement?.clientWidth || 720, 720),
-          height: 165,
-          backgroundColor: 0xffffeb,
+          height: 168,
+          backgroundColor: 0xfaf9f6,
           antialias: true,
           resolution: 1,
         });
@@ -214,10 +217,10 @@ export function PixiTraceVisualizer({
           if (!meta || meta.count <= 1) return;
           meta.packet.clear();
           const px = meta.marginX + (t % 1) * meta.usableW;
-          meta.packet.circle(px, 82, 4.5).fill(meta.color);
+          meta.packet.circle(px, 84, 4).fill(meta.color);
         });
 
-        drawScene.current();
+        drawRef.current();
       } catch {
         if (!destroyed) setFallbackSvg(true);
       }
@@ -235,20 +238,15 @@ export function PixiTraceVisualizer({
     };
   }, []);
 
-  // Redraw scene nodes cleanly without recreating WebGL context
-  useEffect(() => {
-    drawScene.current();
-  }, [steps, verdict, outcomeRecord, selectedStepId]);
-
   if (fallbackSvg) {
     return (
-      <div className="w-full overflow-x-auto rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-6">
-        <div className="flex items-center gap-4 min-w-max">
+      <div className="w-full overflow-x-auto bg-[#FAF9F6] p-6">
+        <div className="flex items-center gap-3 min-w-max">
           {steps.map((s) => (
             <button
               key={s.id}
               onClick={() => onSelectStep?.(s.id)}
-              className="rounded-xl border border-[#1A1A1A] bg-white px-4 py-2.5 text-xs font-semibold"
+              className="rounded-lg border border-[#E5E3DC] bg-white px-4 py-2 text-xs font-medium"
             >
               {SHORT_LABEL[s.type] || s.title}
             </button>
@@ -259,8 +257,8 @@ export function PixiTraceVisualizer({
   }
 
   return (
-    <div className="w-full overflow-x-auto rounded-xl border border-[#E4E4D0] bg-[#FFFFEB]">
-      <div ref={containerRef} className="h-[165px]" />
+    <div className="w-full overflow-x-auto bg-[#FAF9F6]">
+      <div ref={containerRef} className="h-[168px]" />
     </div>
   );
 }

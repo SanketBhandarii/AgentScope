@@ -13,23 +13,23 @@ const VERDICT_CONFIG: Record<
 > = {
   solved: {
     label: 'Solved',
-    bg: 'bg-[#34D399]/20',
-    text: 'text-[#034F46]',
+    bg: 'bg-[#F2F7D6]',
+    text: 'text-[#3F520A]',
   },
   fake_success: {
     label: 'Fake success',
-    bg: 'bg-[#FF6C4C]/15',
-    text: 'text-[#9A240C]',
+    bg: 'bg-[#FEE2E2]',
+    text: 'text-[#B91C1C]',
   },
   failed: {
     label: 'Failed',
-    bg: 'bg-[#FF6C4C]/15',
-    text: 'text-[#9A240C]',
+    bg: 'bg-[#FEE2E2]',
+    text: 'text-[#B91C1C]',
   },
   uncertain: {
     label: 'Uncertain',
-    bg: 'bg-[#FFA946]/20',
-    text: 'text-[#7C4200]',
+    bg: 'bg-[#FEF3C7]',
+    text: 'text-[#B45309]',
   },
 };
 
@@ -38,7 +38,7 @@ export function VerdictBadge({ verdict, size = 'sm' }: VerdictBadgeProps) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-full font-semibold ${cfg.bg} ${cfg.text} ${
+      className={`inline-flex items-center rounded-full font-medium ${cfg.bg} ${cfg.text} ${
         size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-xs'
       }`}
     >

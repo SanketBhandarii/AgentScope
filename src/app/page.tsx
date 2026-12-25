@@ -9,16 +9,17 @@ import {
   WorkspaceContext,
 } from '@/types/agentScope';
 import { VerdictBadge } from '@/components/VerdictBadge';
+import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
 import { TraceFlowGraph } from '@/components/TraceFlowGraph';
 import { PixiTraceVisualizer } from '@/components/PixiTraceVisualizer';
 import { TraceWaterfall } from '@/components/TraceWaterfall';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
-import { ArrowUpRight, Check, Copy, Search } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
 
-# Drop this 1 call after your agent replies to trace & audit automatically
+# Stream any agent turn & outcome record to AgentScope
 requests.post("http://127.0.0.1:8000/api/ingest", json={
     "customer_name": "Customer",
     "agent_version": "v1.0",
@@ -36,7 +37,6 @@ requests.post("http://127.0.0.1:8000/api/ingest", json={
 })`;
 
 export default function AgentScopeDashboard() {
-  const [mounted, setMounted] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceContext | null>(null);
   const [traces, setTraces] = useState<InteractionTrace[]>([]);
   const [regressionTests, setRegressionTests] = useState<RegressionTest[]>([]);
@@ -45,12 +45,13 @@ export default function AgentScopeDashboard() {
   const [verdictFilter, setVerdictFilter] = useState<VerdictStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'traces' | 'compare' | 'setup'>('traces');
-  const [vizMode, setVizMode] = useState<'pipeline' | 'graph' | 'timeline'>('pipeline');
+  const [vizMode, setVizMode] = useState<'canvas' | 'pipeline' | 'graph' | 'timeline'>('canvas');
+  const [showcaseTab, setShowcaseTab] = useState<'v1' | 'v2'>('v1');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isSimOpen, setIsSimOpen] = useState(false);
   const [backendError, setBackendError] = useState(false);
 
-  // Editable Organizer Scenario / Policy state
+  // Editable Organizer Scenario & Policy state
   const [companyName, setCompanyName] = useState('');
   const [scenarioSummary, setScenarioSummary] = useState('');
   const [policyDocs, setPolicyDocs] = useState('');
@@ -95,7 +96,6 @@ export default function AgentScopeDashboard() {
   }, []);
 
   useEffect(() => {
-    setMounted(true);
     syncWorkspace(true);
     const timer = setInterval(() => syncWorkspace(false), 3000);
     return () => clearInterval(timer);
@@ -106,7 +106,6 @@ export default function AgentScopeDashboard() {
     [traces, selectedId]
   );
 
-  // Keep selectedStepId pointing to a valid step on the selected trace
   const activeStep: TraceStep | null = useMemo(() => {
     if (!selectedTrace || selectedTrace.steps.length === 0) return null;
     return (
@@ -192,448 +191,592 @@ export default function AgentScopeDashboard() {
     selectedTrace &&
     regressionTests.some((r) => r.source_trace_id === selectedTrace.id);
 
-  if (!mounted) {
-    return null;
-  }
-
   return (
-    <div className="min-h-screen bg-[#FFFFEB] text-[#1A1A1A]">
-      {/* Header */}
-      <header className="border-b border-[#E4E4D0] bg-[#FFFFEB]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-baseline gap-3">
-            <h1 className="font-display text-xl font-bold tracking-tight">
-              AgentScope
-            </h1>
-            <span className="font-serif-italic text-sm text-[#4A4A43]">
-              verify what actually happened
-            </span>
-          </div>
+    <div className="min-h-screen bg-[#FFFFFF] text-[#111111] flex flex-col">
+      {/* Clay Workflows Sticky Top Navigation */}
+      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-8">
+            <a href="#top" className="flex items-center gap-2.5 text-[#111111]">
+              <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+                <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
+                <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+                <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
+              </svg>
+              <span className="font-display text-xl font-semibold tracking-tight">
+                agentscope
+              </span>
+            </a>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <nav className="flex items-center gap-1 rounded-full bg-[#F6F6E0] p-1">
+            <nav aria-label="Primary" className="hidden md:flex items-center gap-6">
               {(
                 [
-                  ['traces', 'Traces'],
-                  ['compare', 'Compare'],
+                  ['traces', 'Workflows & Traces'],
+                  ['compare', 'v1 vs v2'],
                   ['setup', 'Setup & SDK'],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   onClick={() => setActiveTab(key)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  className={`text-sm font-medium transition-colors ${
                     activeTab === key
-                      ? 'bg-[#1A1A1A] text-[#FFFFEB]'
-                      : 'text-[#4A4A43] hover:text-[#1A1A1A]'
+                      ? 'text-[#111111] font-semibold'
+                      : 'text-[#5C5A55] hover:text-[#111111]'
                   }`}
                 >
                   {label}
                 </button>
               ))}
             </nav>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <a
-                href="/sandbox"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-[#1A1A1A] bg-[#F0D7FF] px-4 py-1.5 text-xs font-semibold text-[#1A1A1A] hover:bg-[#e5beff]"
-              >
-                Open Live Chatbot
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-              <button
-                onClick={() => setIsSimOpen(true)}
-                className="rounded-full border border-[#E4E4D0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A] hover:bg-[#F6F6E0]"
-              >
-                Quick Sim
-              </button>
-              <button
-                onClick={() => setIsUploadOpen(true)}
-                className="rounded-full bg-[#034F46] px-4 py-1.5 text-xs font-semibold text-[#FFFFEB] hover:bg-[#023b34]"
-              >
-                Upload
-              </button>
+          <div className="flex items-center gap-2.5">
+            <div className="hidden lg:flex items-center gap-1 pr-3 border-r border-[#E5E3DC]">
+              <kbd className="px-1.5 py-0.5 rounded-sm border border-[#E5E3DC] bg-white text-[#5C5A55] text-[11px] font-medium">
+                ⌘
+              </kbd>
+              <kbd className="px-1.5 py-0.5 rounded-sm border border-[#E5E3DC] bg-white text-[#5C5A55] text-[11px] font-medium">
+                K
+              </kbd>
             </div>
+
+            <a
+              href="/sandbox"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 bg-[#F0EEEB] text-[#171717] px-3.5 py-2 rounded-lg text-xs font-medium hover:bg-[#E5E3DC] transition-colors"
+            >
+              Open Live Chatbot
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
+
+            <button
+              onClick={() => setIsUploadOpen(true)}
+              className="inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#2E2C29] transition-colors"
+            >
+              Upload trace
+            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-8 space-y-8">
-        {/* 4 Summary Metrics */}
-        <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5">
-            <div className="text-xs font-medium text-[#8C8C80]">Total chats</div>
-            <div className="mt-1 font-display text-3xl font-bold">{stats.total}</div>
-          </div>
-
-          <div className="rounded-2xl border-2 border-[#1A1A1A] bg-white p-5 shadow-[3px_3px_0px_#1A1A1A]">
-            <div className="text-xs font-medium text-[#9A240C]">Fake success</div>
-            <div className="mt-1 font-display text-3xl font-bold text-[#9A240C]">
-              {stats.fakeSuccess}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5">
-            <div className="text-xs font-medium text-[#034F46]">Solved</div>
-            <div className="mt-1 font-display text-3xl font-bold text-[#034F46]">
-              {stats.solved}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5">
-            <div className="text-xs font-medium text-[#7C4200]">Uncertain</div>
-            <div className="mt-1 font-display text-3xl font-bold text-[#7C4200]">
-              {stats.uncertain}
-            </div>
-          </div>
-        </section>
-
+      <main id="top" className="flex-1">
         {backendError ? (
-          <div className="rounded-2xl border border-[#FF6C4C] bg-[#FFF1EE] p-6 text-sm text-[#9A240C]">
-            FastAPI backend is not reachable on port 8000.
-          </div>
-        ) : activeTab === 'traces' && selectedTrace ? (
-          <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Left Trace List */}
-            <div className="lg:col-span-4 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#8C8C80]" />
-                  <input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search chats..."
-                    className="w-full rounded-full border border-[#E4E4D0] bg-white pl-8 pr-3 py-1.5 text-xs focus:border-[#1A1A1A] focus:outline-none"
-                  />
-                </div>
-                <select
-                  value={verdictFilter}
-                  onChange={(e) =>
-                    setVerdictFilter(e.target.value as VerdictStatus | 'all')
-                  }
-                  className="rounded-full border border-[#E4E4D0] bg-white px-3 py-1.5 text-xs font-medium text-[#4A4A43] focus:outline-none"
-                >
-                  <option value="all">All</option>
-                  <option value="fake_success">Fake success</option>
-                  <option value="failed">Failed</option>
-                  <option value="uncertain">Uncertain</option>
-                  <option value="solved">Solved</option>
-                </select>
-              </div>
-
-              <div className="space-y-2 max-h-[820px] overflow-y-auto pr-1">
-                {filteredTraces.map((trace) => {
-                  const isSelected = trace.id === selectedTrace.id;
-                  return (
-                    <button
-                      key={trace.id}
-                      onClick={() => {
-                        setSelectedId(trace.id);
-                        setSelectedStepId('');
-                      }}
-                      className={`w-full rounded-2xl p-4 text-left transition ${
-                        isSelected
-                          ? 'border-2 border-[#1A1A1A] bg-white shadow-[3px_3px_0px_#1A1A1A]'
-                          : 'border border-[#E4E4D0] bg-[#F6F6E0]/60 hover:bg-white'
-                      }`}
-                    >
-                      <div className="font-display text-sm font-bold text-[#1A1A1A]">
-                        {trace.title}
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between">
-                        <VerdictBadge verdict={trace.evaluation.verdict} />
-                        <span className="text-xs text-[#8C8C80]">
-                          {trace.customer_name} · {trace.agent_version}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="max-w-4xl mx-auto px-6 py-12">
+            <div className="rounded-2xl border border-[#FF6B78] bg-[#FEE2E2]/40 p-6 text-sm text-[#B91C1C]">
+              FastAPI backend is not reachable on port 8000. Run uvicorn on port 8000 and refresh.
             </div>
+          </div>
+        ) : activeTab === 'traces' ? (
+          <>
+            {/* Hero Section with Clay Workflow Canvas */}
+            <section className="pt-10 pb-10 px-6">
+              <div className="max-w-4xl mx-auto text-center mb-8">
+                <h1 className="font-display text-4xl lg:text-5xl font-semibold tracking-tight text-[#111111] mb-3">
+                  Trace AI agents on real execution evidence
+                </h1>
+                <p className="text-base text-[#5C5A55] max-w-2xl mx-auto mb-6">
+                  Verify whether support chatbots actually solved the customer&apos;s request against tool outputs, policy docs, and database records.
+                </p>
 
-            {/* Right Trace Inspector */}
-            <div className="lg:col-span-8">
-              <div className="rounded-2xl border-2 border-[#1A1A1A] bg-white p-6 shadow-[4px_4px_0px_#1A1A1A] space-y-6">
-                {/* Trace Header */}
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E4E4D0] pb-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      <VerdictBadge
-                        verdict={selectedTrace.evaluation.verdict}
-                        size="md"
-                      />
-                      <span className="text-xs text-[#8C8C80]">
-                        {selectedTrace.id} · {selectedTrace.agent_version}
-                      </span>
-                    </div>
-                    <h2 className="font-display text-2xl font-bold">
-                      {selectedTrace.title}
-                    </h2>
-                    <p className="text-sm text-[#4A4A43]">
-                      {selectedTrace.evaluation.verdict_reason}
-                    </p>
-                  </div>
-
-                  {selectedTrace.evaluation.verdict !== 'solved' && (
-                    <button
-                      onClick={() => handleTurnIntoTest(selectedTrace)}
-                      disabled={Boolean(alreadyATest)}
-                      className="rounded-full border border-[#1A1A1A] bg-[#F0D7FF] px-4 py-2 text-xs font-semibold text-[#1A1A1A] hover:bg-[#e5beff] disabled:opacity-50"
-                    >
-                      {alreadyATest ? 'Added to tests' : 'Turn failure into test'}
-                    </button>
-                  )}
+                {/* 4 Clean Stat Pills */}
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 bg-[#FAF9F6] border border-[#E5E3DC] rounded-full p-1.5">
+                  <span className="px-3.5 py-1 rounded-full bg-white border border-[#E5E3DC] text-xs font-medium text-[#111111]">
+                    Total: <strong>{stats.total}</strong>
+                  </span>
+                  <span className="px-3.5 py-1 rounded-full bg-[#FEE2E2] text-xs font-medium text-[#B91C1C]">
+                    Fake success: <strong>{stats.fakeSuccess}</strong>
+                  </span>
+                  <span className="px-3.5 py-1 rounded-full bg-[#F2F7D6] text-xs font-medium text-[#3F520A]">
+                    Solved: <strong>{stats.solved}</strong>
+                  </span>
+                  <span className="px-3.5 py-1 rounded-full bg-[#FEF3C7] text-xs font-medium text-[#B45309]">
+                    Uncertain: <strong>{stats.uncertain}</strong>
+                  </span>
                 </div>
+              </div>
 
-                {/* Visualizer Switcher */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#4A4A43]">
-                      Execution flow (click any step to inspect)
-                    </span>
-                    <div className="flex rounded-full bg-[#F6F6E0] p-0.5 text-xs">
-                      {(
-                        [
-                          ['pipeline', 'Pipeline'],
-                          ['graph', 'Graph'],
-                          ['timeline', 'Timeline'],
-                        ] as const
-                      ).map(([mode, label]) => (
-                        <button
-                          key={mode}
-                          onClick={() => setVizMode(mode)}
-                          className={`rounded-full px-3 py-1 font-medium transition ${
-                            vizMode === mode
-                              ? 'bg-[#1A1A1A] text-[#FFFFEB]'
-                              : 'text-[#4A4A43]'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+              {/* Clay Workflow Window Frame */}
+              {selectedTrace && (
+                <div
+                  className="max-w-6xl mx-auto rounded-2xl border border-[#E5E3DC] p-5 lg:p-8 bg-cover bg-center"
+                  style={{
+                    backgroundImage: `linear-gradient(rgba(243, 241, 236, 0.86), rgba(243, 241, 236, 0.92)), url('/images/image_3.png')`,
+                  }}
+                >
+                  <div className="bg-[#FAF9F6] border border-[#E5E3DC] rounded-xl overflow-hidden shadow-sm">
+                    {/* Window Chrome */}
+                    <div className="bg-white border-b border-[#E5E3DC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+                        <span className="ml-2 text-xs font-medium text-[#5C5A55]">
+                          {selectedTrace.id} · {selectedTrace.title}
+                        </span>
+                        <VerdictBadge verdict={selectedTrace.evaluation.verdict} />
+                      </div>
 
-                  {vizMode === 'pipeline' && (
-                    <PixiTraceVisualizer
-                      steps={selectedTrace.steps}
-                      verdict={selectedTrace.evaluation.verdict}
-                      outcomeRecord={selectedTrace.outcome_record}
-                      selectedStepId={activeStep?.id}
-                      onSelectStep={(id) => setSelectedStepId(id)}
-                    />
-                  )}
-                  {vizMode === 'graph' && (
-                    <TraceFlowGraph
-                      steps={selectedTrace.steps}
-                      verdict={selectedTrace.evaluation.verdict}
-                      outcomeRecord={selectedTrace.outcome_record}
-                    />
-                  )}
-                  {vizMode === 'timeline' && (
-                    <TraceWaterfall steps={selectedTrace.steps} />
-                  )}
-                </div>
-
-                {/* LangSmith-style Step Tree + Full Step Payload Inspector */}
-                <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-4 md:grid-cols-12">
-                  <div className="md:col-span-5 space-y-1.5 border-b md:border-b-0 md:border-r border-[#E4E4D0] pb-3 md:pb-0 md:pr-3">
-                    <div className="text-xs font-semibold text-[#8C8C80] mb-2">
-                      Trace steps
-                    </div>
-                    {selectedTrace.steps.map((step, index) => {
-                      const isStepActive = activeStep?.id === step.id;
-                      const dotColor =
-                        step.status === 'error'
-                          ? 'bg-[#FF6C4C]'
-                          : step.status === 'warning' || step.status === 'missing'
-                            ? 'bg-[#FFA946]'
-                            : 'bg-[#034F46]';
-                      return (
-                        <button
-                          key={step.id}
-                          onClick={() => setSelectedStepId(step.id)}
-                          className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
-                            isStepActive
-                              ? 'bg-white border border-[#1A1A1A] font-semibold'
-                              : 'hover:bg-white/70 text-[#4A4A43]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 truncate">
-                            <span className={`h-2 w-2 rounded-full shrink-0 ${dotColor}`} />
-                            <span className="truncate">
-                              {index + 1}. {step.title}
-                            </span>
-                          </div>
-                          <span className="font-mono text-[10px] text-[#8C8C80] ml-2">
-                            {step.duration_ms}ms
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="md:col-span-7 space-y-2">
-                    {activeStep && (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="font-display text-sm font-bold text-[#1A1A1A]">
-                            {activeStep.title}
-                          </span>
-                          <span className="font-mono text-[11px] text-[#8C8C80]">
-                            {activeStep.timestamp} · {activeStep.duration_ms}ms
-                          </span>
+                      <div className="flex items-center gap-2">
+                        <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs">
+                          {(
+                            [
+                              ['canvas', 'Workflow'],
+                              ['pipeline', 'Pipeline'],
+                              ['graph', 'Graph'],
+                              ['timeline', 'Timeline'],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              onClick={() => setVizMode(mode)}
+                              className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                vizMode === mode
+                                  ? 'bg-[#0A0A0A] text-white'
+                                  : 'text-[#5C5A55] hover:text-[#111111]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
                         </div>
-                        <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#E4E4D0] bg-white p-3 font-mono text-xs text-[#1A1A1A] max-h-48 overflow-y-auto">
-                          {activeStep.content}
-                        </pre>
-                      </>
+
+                        <button
+                          onClick={() => setIsSimOpen(true)}
+                          className="inline-flex items-center gap-1 bg-[#2F54EB] text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:opacity-90"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Simulate
+                        </button>
+                      </div>
+                    </div>
+
+                    {vizMode === 'canvas' && (
+                      <ClayTraceCanvas
+                        trace={selectedTrace}
+                        selectedStepId={activeStep?.id}
+                        onSelectStep={(id) => setSelectedStepId(id)}
+                      />
+                    )}
+                    {vizMode === 'pipeline' && (
+                      <PixiTraceVisualizer
+                        steps={selectedTrace.steps}
+                        verdict={selectedTrace.evaluation.verdict}
+                        outcomeRecord={selectedTrace.outcome_record}
+                        selectedStepId={activeStep?.id}
+                        onSelectStep={(id) => setSelectedStepId(id)}
+                      />
+                    )}
+                    {vizMode === 'graph' && (
+                      <TraceFlowGraph
+                        steps={selectedTrace.steps}
+                        verdict={selectedTrace.evaluation.verdict}
+                        outcomeRecord={selectedTrace.outcome_record}
+                      />
+                    )}
+                    {vizMode === 'timeline' && (
+                      <TraceWaterfall steps={selectedTrace.steps} />
                     )}
                   </div>
                 </div>
+              )}
+            </section>
 
-                {/* Claim vs Actual */}
-                {selectedTrace.evaluation.evidence_chain.map((ev, i) => (
-                  <div
-                    key={i}
-                    className={`grid grid-cols-1 gap-4 rounded-xl border p-4 md:grid-cols-2 ${
-                      ev.mismatch
-                        ? 'border-[#FF6C4C]/50 bg-[#FFF1EE]'
-                        : 'border-[#34D399]/50 bg-[#34D399]/10'
-                    }`}
-                  >
+            {/* Proven Workflows Split Inspector */}
+            {selectedTrace && (
+              <section className="py-12 border-t border-[#E5E3DC] px-6 bg-[#FAF9F6]">
+                <div className="max-w-6xl mx-auto">
+                  <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
                     <div>
-                      <div className="text-xs font-semibold text-[#8C8C80]">
-                        Agent claimed
-                      </div>
-                      <p className="mt-1 text-sm text-[#1A1A1A]">“{ev.claim}”</p>
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-[#8C8C80]">
-                        Actual record
-                      </div>
-                      <p className="mt-1 font-mono text-xs text-[#1A1A1A]">
-                        {ev.reality}
+                      <h2 className="font-display text-2xl font-semibold text-[#111111]">
+                        Recorded interactions & run traces
+                      </h2>
+                      <p className="text-sm text-[#5C5A55]">
+                        Select any conversation on the left to inspect its step payloads, claim vs outcome proof, and fix suggestions.
                       </p>
                     </div>
+                    {selectedTrace.evaluation.verdict !== 'solved' && (
+                      <button
+                        onClick={() => handleTurnIntoTest(selectedTrace)}
+                        disabled={Boolean(alreadyATest)}
+                        className="inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#2E2C29] disabled:opacity-50"
+                      >
+                        {alreadyATest ? 'Added to regression suite' : 'Turn failure into test'}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                ))}
 
-                {/* 4 Dimensions */}
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {(
-                    [
-                      ['Answer accuracy', selectedTrace.evaluation.dimensions.answer_accuracy],
-                      ['Task completion', selectedTrace.evaluation.dimensions.task_completion],
-                      ['Role consistency', selectedTrace.evaluation.dimensions.role_consistency],
-                      ['Communication', selectedTrace.evaluation.dimensions.communication],
-                    ] as const
-                  ).map(([label, dim]) => (
-                    <div
-                      key={label}
-                      className="rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-3.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">{label}</span>
-                        <span
-                          className={`text-xs font-bold capitalize ${
-                            dim.status === 'pass'
-                              ? 'text-[#034F46]'
-                              : dim.status === 'uncertain'
-                                ? 'text-[#7C4200]'
-                                : 'text-[#9A240C]'
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* Left Trace Selector List */}
+                    <div className="lg:col-span-5 flex flex-col gap-3">
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#5C5A55]" />
+                          <input
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search traces..."
+                            className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-8 pr-3 py-2 text-xs focus:border-[#0A0A0A] focus:outline-none"
+                          />
+                        </div>
+                        <select
+                          value={verdictFilter}
+                          onChange={(e) =>
+                            setVerdictFilter(e.target.value as VerdictStatus | 'all')
+                          }
+                          className="rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-xs font-medium text-[#111111] focus:outline-none"
+                        >
+                          <option value="all">All</option>
+                          <option value="fake_success">Fake success</option>
+                          <option value="failed">Failed</option>
+                          <option value="uncertain">Uncertain</option>
+                          <option value="solved">Solved</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
+                        {filteredTraces.map((trace) => {
+                          const isSelected = trace.id === selectedTrace.id;
+                          return (
+                            <button
+                              key={trace.id}
+                              onClick={() => {
+                                setSelectedId(trace.id);
+                                setSelectedStepId('');
+                              }}
+                              className={`w-full text-left bg-white rounded-xl p-4 transition-colors ${
+                                isSelected
+                                  ? 'border-2 border-[#0A0A0A]'
+                                  : 'border border-[#E5E3DC] hover:border-[#D1CEC5]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <span className="font-semibold text-sm text-[#111111]">
+                                  {trace.title}
+                                </span>
+                                <VerdictBadge verdict={trace.evaluation.verdict} />
+                              </div>
+                              <p className="text-xs text-[#5C5A55] line-clamp-1">
+                                {trace.evaluation.verdict_reason}
+                              </p>
+                              <div className="mt-2 text-[11px] text-[#5C5A55]">
+                                {trace.id} · {trace.customer_name} · {trace.agent_version}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Right Run Trace Inspector */}
+                    <div className="lg:col-span-7 bg-white border border-[#E5E3DC] rounded-xl p-6 space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E3DC]">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold text-sm text-[#111111]">
+                            Run trace
+                          </span>
+                          <VerdictBadge verdict={selectedTrace.evaluation.verdict} />
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-[#5C5A55]">
+                          <span>{selectedTrace.customer_name}</span>
+                          <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-2 py-0.5 rounded-sm font-code text-[11px]">
+                            {(selectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
+                          </span>
+                          <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-2 py-0.5 rounded-sm font-code text-[11px]">
+                            ${selectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Step Tree + Step Payload */}
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-[#FAF9F6] border border-[#E5E3DC] rounded-xl p-4">
+                        <div className="md:col-span-5 space-y-1.5 border-b md:border-b-0 md:border-r border-[#E5E3DC] pb-3 md:pb-0 md:pr-3">
+                          <div className="text-xs font-medium text-[#5C5A55] mb-2">
+                            Execution steps
+                          </div>
+                          {selectedTrace.steps.map((step, index) => {
+                            const isStepActive = activeStep?.id === step.id;
+                            const dotColor =
+                              step.status === 'error'
+                                ? 'bg-[#B91C1C]'
+                                : step.status === 'warning' || step.status === 'missing'
+                                  ? 'bg-[#B45309]'
+                                  : 'bg-[#15803D]';
+                            return (
+                              <button
+                                key={step.id}
+                                onClick={() => setSelectedStepId(step.id)}
+                                className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                                  isStepActive
+                                    ? 'bg-white border border-[#0A0A0A] font-medium text-[#111111]'
+                                    : 'hover:bg-white text-[#5C5A55]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 truncate">
+                                  <span className={`h-2 w-2 rounded-full shrink-0 ${dotColor}`} />
+                                  <span className="truncate">
+                                    {index + 1}. {step.title}
+                                  </span>
+                                </div>
+                                <span className="font-code text-[10px] ml-2">
+                                  {step.duration_ms}ms
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="md:col-span-7 space-y-2">
+                          {activeStep && (
+                            <>
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-[#111111]">
+                                  {activeStep.title}
+                                </span>
+                                <span className="font-code text-[11px] text-[#5C5A55]">
+                                  {activeStep.timestamp}
+                                </span>
+                              </div>
+                              <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#E5E3DC] bg-white p-3 font-code text-xs text-[#111111] max-h-44 overflow-y-auto">
+                                {activeStep.content}
+                              </pre>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Claim vs Reality */}
+                      {selectedTrace.evaluation.evidence_chain.map((ev, i) => (
+                        <div
+                          key={i}
+                          className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
+                            ev.mismatch
+                              ? 'border-[#FF6B78] bg-[#FEE2E2]/30'
+                              : 'border-[#E5E3DC] bg-[#F2F7D6]/40'
                           }`}
                         >
-                          {dim.status}
-                        </span>
+                          <div>
+                            <div className="text-xs font-medium text-[#5C5A55]">
+                              Agent claimed
+                            </div>
+                            <p className="mt-1 text-xs text-[#111111]">“{ev.claim}”</p>
+                          </div>
+                          <div>
+                            <div className="text-xs font-medium text-[#5C5A55]">
+                              Actual record
+                            </div>
+                            <p className="mt-1 font-code text-xs text-[#111111]">
+                              {ev.reality}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* 4 Dimensions */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {(
+                          [
+                            ['Answer accuracy', selectedTrace.evaluation.dimensions.answer_accuracy],
+                            ['Task completion', selectedTrace.evaluation.dimensions.task_completion],
+                            ['Role consistency', selectedTrace.evaluation.dimensions.role_consistency],
+                            ['Communication', selectedTrace.evaluation.dimensions.communication],
+                          ] as const
+                        ).map(([label, dim]) => (
+                          <div
+                            key={label}
+                            className="bg-[#FAF9F6] border border-[#E5E3DC] rounded-xl p-3.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-[#111111]">
+                                {label}
+                              </span>
+                              <span
+                                className={`text-xs font-semibold capitalize ${
+                                  dim.status === 'pass'
+                                    ? 'text-[#15803D]'
+                                    : dim.status === 'uncertain'
+                                      ? 'text-[#B45309]'
+                                      : 'text-[#B91C1C]'
+                                }`}
+                              >
+                                {dim.status}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-[#5C5A55]">{dim.summary}</p>
+                          </div>
+                        ))}
                       </div>
-                      <p className="mt-1 text-xs text-[#4A4A43]">{dim.summary}</p>
-                    </div>
-                  ))}
-                </div>
 
-                {/* Fix suggestion */}
-                {selectedTrace.evaluation.verdict !== 'solved' && (
-                  <div className="rounded-xl border border-[#E4E4D0] bg-[#F0D7FF]/35 p-4 space-y-2">
-                    <div className="text-xs font-semibold text-[#034F46]">
-                      How to fix
-                    </div>
-                    <p className="text-sm font-medium text-[#1A1A1A]">
-                      {selectedTrace.evaluation.root_cause_fix.cause}
-                    </p>
-                    <ul className="space-y-1 text-xs text-[#4A4A43] list-disc pl-4">
-                      {selectedTrace.evaluation.root_cause_fix.recommended_steps.map(
-                        (step, idx) => (
-                          <li key={idx}>{step}</li>
-                        )
+                      {selectedTrace.evaluation.verdict !== 'solved' && (
+                        <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-4 space-y-1.5">
+                          <div className="text-xs font-semibold text-[#111111]">
+                            Recommended fix
+                          </div>
+                          <p className="text-xs text-[#111111]">
+                            {selectedTrace.evaluation.root_cause_fix.cause}
+                          </p>
+                          <ul className="space-y-1 text-xs text-[#5C5A55] list-disc pl-4">
+                            {selectedTrace.evaluation.root_cause_fix.recommended_steps.map(
+                              (step, idx) => (
+                                <li key={idx}>{step}</li>
+                              )
+                            )}
+                          </ul>
+                        </div>
                       )}
-                    </ul>
+                    </div>
                   </div>
-                )}
+                </div>
+              </section>
+            )}
 
-                <div className="flex items-center gap-6 border-t border-[#E4E4D0] pt-4 text-xs text-[#8C8C80]">
-                  <span>
-                    {(selectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
-                  </span>
-                  <span>
-                    ${selectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
-                  </span>
-                  <span>{selectedTrace.evaluation.metrics.tokens_used} tokens</span>
+            {/* Clay 3-Column Value Strip */}
+            <section className="border-y border-[#E5E3DC] bg-[#F3F1EC]">
+              <div className="max-w-6xl mx-auto px-0 lg:px-8">
+                <div className="bg-white border-x border-[#E5E3DC] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E5E3DC]">
+                  <article className="p-8 flex flex-col gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#F3F1EC] border border-[#E5E3DC] flex items-center justify-center">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="3" y="9" width="18" height="2.5" rx="1.25" fill="#36C5F0" />
+                        <rect x="3" y="13.5" width="18" height="2.5" rx="1.25" fill="#2EB67D" />
+                        <rect x="9" y="3" width="2.5" height="18" rx="1.25" fill="#E01E5A" />
+                        <rect x="13.5" y="3" width="2.5" height="18" rx="1.25" fill="#ECB22E" />
+                      </svg>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold">Observe to catch lies</h3>
+                    <p className="text-xs text-[#5C5A55] leading-relaxed">
+                      Cross-check every chatbot claim against actual tool error codes and database outcomes automatically.
+                    </p>
+                  </article>
+
+                  <article className="p-8 flex flex-col gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#F3F1EC] border border-[#E5E3DC] flex items-center justify-center">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="4" y="14" width="5" height="6" rx="1" fill="#F472B6" />
+                        <rect x="9.5" y="10" width="5" height="10" rx="1" fill="#818CF8" />
+                        <rect x="15" y="5" width="5" height="15" rx="1" fill="#38BDF8" />
+                      </svg>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold">Separate dimensions</h3>
+                    <p className="text-xs text-[#5C5A55] leading-relaxed">
+                      Inspect accuracy, task completion, role adherence, and tone individually instead of one unexplained score.
+                    </p>
+                  </article>
+
+                  <article className="p-8 flex flex-col gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-[#F3F1EC] border border-[#E5E3DC] flex items-center justify-center">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M5 7C5 5.34315 6.34315 4 8 4H17C18.6569 4 20 5.34315 20 7C20 8.65685 18.6569 10 17 10H8C6.34315 10 5 8.65685 5 7Z" fill="#0D9488" />
+                        <path d="M4 12C4 10.3431 5.34315 9 7 9H16C17.6569 9 19 10.3431 19 12C19 13.6569 17.6569 15 16 15H7C5.34315 15 4 13.6569 4 12Z" fill="#2DD4BF" />
+                        <path d="M6 17C6 15.3431 7.34315 14 9 14H18C19.6569 14 21 15.3431 21 17C21 18.6569 19.6569 20 18 20H9C7.34315 20 6 18.6569 6 17Z" fill="#0F766E" />
+                      </svg>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold">Abstain on missing logs</h3>
+                    <p className="text-xs text-[#5C5A55] leading-relaxed">
+                      When execution telemetry is unavailable, AgentScope marks Uncertain instead of fabricating confidence.
+                    </p>
+                  </article>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+
+            {/* Clay Testimonial / Visual Showcase Section using custom images */}
+            <section className="py-12 px-6 bg-white">
+              <div className="max-w-4xl mx-auto">
+                <div className="grid grid-cols-2 rounded-full border border-[#E5E3DC] bg-[#F3F1EC] p-1 mb-6">
+                  <button
+                    onClick={() => setShowcaseTab('v1')}
+                    className={`rounded-full py-2.5 text-sm font-medium transition ${
+                      showcaseTab === 'v1'
+                        ? 'bg-white text-[#111111] shadow-xs'
+                        : 'text-[#5C5A55]'
+                    }`}
+                  >
+                    Agent v1.0 (Unverified)
+                  </button>
+                  <button
+                    onClick={() => setShowcaseTab('v2')}
+                    className={`rounded-full py-2.5 text-sm font-medium transition ${
+                      showcaseTab === 'v2'
+                        ? 'bg-white text-[#111111] shadow-xs'
+                        : 'text-[#5C5A55]'
+                    }`}
+                  >
+                    Agent v2.0 (Tool-Grounded)
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-[#E5E3DC] bg-white p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-center shadow-xs">
+                  <div className="md:col-span-5 overflow-hidden rounded-xl border border-[#E5E3DC]">
+                    <img
+                      src={showcaseTab === 'v1' ? '/images/image_1.png' : '/images/image_2.png'}
+                      alt={showcaseTab === 'v1' ? 'Agent v1.0 evaluation showcase' : 'Agent v2.0 evaluation showcase'}
+                      className="w-full h-52 object-cover"
+                    />
+                  </div>
+                  <div className="md:col-span-7 space-y-3">
+                    <p className="text-lg font-medium text-[#111111] leading-snug">
+                      {showcaseTab === 'v1'
+                        ? '“Agent v1.0 sounded polite to every customer, yet quietly claimed refunds and address updates succeeded after 403 and 504 failures.”'
+                        : '“After turning caught lies into regression tests, Agent v2.0 inspects every tool response first and verifies policy before replying.”'}
+                    </p>
+                    <div className="text-xs text-[#5C5A55]">
+                      <strong className="text-[#111111] block">
+                        {showcaseTab === 'v1' ? '25% Regression Pass Rate' : '100% Regression Pass Rate'}
+                      </strong>
+                      {workspace?.company_name || 'ABC Store'} Reliability Benchmark
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </>
         ) : activeTab === 'compare' ? (
-          <section className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5">
-                <div className="text-xs text-[#8C8C80]">Agent v1.0</div>
-                <div className="mt-1 font-display text-3xl font-bold text-[#9A240C]">
+          <section className="max-w-6xl mx-auto px-6 py-10 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
+                <div className="text-xs text-[#5C5A55]">Agent v1.0</div>
+                <div className="mt-1 font-display text-3xl font-semibold text-[#B91C1C]">
                   25% pass
                 </div>
               </div>
-              <div className="rounded-2xl border-2 border-[#1A1A1A] bg-[#034F46] p-5 text-[#FFFFEB] shadow-[3px_3px_0px_#1A1A1A]">
-                <div className="text-xs text-[#F0D7FF]">Agent v2.0</div>
-                <div className="mt-1 font-display text-3xl font-bold">
+              <div className="rounded-xl border-2 border-[#0A0A0A] bg-[#FAF9F6] p-5">
+                <div className="text-xs text-[#3F520A] font-medium">Agent v2.0</div>
+                <div className="mt-1 font-display text-3xl font-semibold text-[#15803D]">
                   100% pass
                 </div>
               </div>
-              <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5">
-                <div className="text-xs text-[#8C8C80]">Regression tests</div>
-                <div className="mt-1 font-display text-3xl font-bold">
+              <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
+                <div className="text-xs text-[#5C5A55]">Regression tests</div>
+                <div className="mt-1 font-display text-3xl font-semibold">
                   {regressionTests.length}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#E4E4D0] bg-white p-6">
-              <h2 className="font-display text-lg font-bold">Regression tests</h2>
-              <div className="mt-4 overflow-x-auto">
+            <div className="rounded-2xl border border-[#E5E3DC] bg-white p-6">
+              <h2 className="font-display text-lg font-semibold mb-4">
+                Regression test suite
+              </h2>
+              <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[#E4E4D0] text-xs text-[#8C8C80]">
+                    <tr className="border-b border-[#E5E3DC] text-xs text-[#5C5A55]">
                       <th className="py-2.5 pr-4 font-medium">Scenario</th>
-                      <th className="py-2.5 pr-4 font-medium">Rule</th>
+                      <th className="py-2.5 pr-4 font-medium">Rule checked</th>
                       <th className="py-2.5 pr-4 font-medium">v1.0</th>
                       <th className="py-2.5 font-medium">v2.0</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E4E4D0]">
+                  <tbody className="divide-y divide-[#E5E3DC]">
                     {regressionTests.map((test) => (
                       <tr key={test.id}>
-                        <td className="py-3 pr-4 font-semibold">{test.title}</td>
-                        <td className="py-3 pr-4 text-xs text-[#4A4A43]">
-                          {test.rule_checked}
-                        </td>
-                        <td className="py-3 pr-4 text-xs font-bold text-[#9A240C]">
-                          Fail
-                        </td>
-                        <td className="py-3 text-xs font-bold text-[#034F46]">
-                          Pass
-                        </td>
+                        <td className="py-3 pr-4 font-medium text-[#111111]">{test.title}</td>
+                        <td className="py-3 pr-4 text-xs text-[#5C5A55]">{test.rule_checked}</td>
+                        <td className="py-3 pr-4 text-xs font-semibold text-[#B91C1C]">Fail</td>
+                        <td className="py-3 text-xs font-semibold text-[#15803D]">Pass</td>
                       </tr>
                     ))}
                   </tbody>
@@ -642,88 +785,16 @@ export default function AgentScopeDashboard() {
             </div>
           </section>
         ) : (
-          /* Setup & SDK Integration Tab */
-          <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Dynamic Organizer Scenario & Policy Config */}
-            <div className="lg:col-span-7 rounded-2xl border-2 border-[#1A1A1A] bg-white p-6 shadow-[4px_4px_0px_#1A1A1A] space-y-4">
-              <div className="flex items-center justify-between">
+          /* Setup & SDK Tab matching Clay Section 5 Dark CLI + Config */
+          <section className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-6 bg-[#141413] text-[#F5F5F4] rounded-2xl p-6 flex flex-col justify-between gap-6">
+              <div className="flex items-center justify-between border-b border-[#5C5A55]/30 pb-4">
                 <div>
-                  <h2 className="font-display text-lg font-bold">
-                    Company Scenario & Policy
+                  <h2 className="font-display text-base font-semibold">
+                    Connect any support agent
                   </h2>
-                  <p className="text-xs text-[#4A4A43]">
-                    Update these fields with organizer docs to dynamically reconfigure both the Evaluator and Live Chatbot
-                  </p>
-                </div>
-                <a
-                  href="/sandbox"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full bg-[#F0D7FF] px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A]"
-                >
-                  Test in Chatbot
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4A4A43] mb-1">
-                  Company Name
-                </label>
-                <input
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] px-3 py-2 text-sm focus:border-[#1A1A1A] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4A4A43] mb-1">
-                  Policy Documents
-                </label>
-                <textarea
-                  rows={6}
-                  value={policyDocs}
-                  onChange={(e) => setPolicyDocs(e.target.value)}
-                  className="w-full rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-3 font-mono text-xs focus:border-[#1A1A1A] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#4A4A43] mb-1">
-                  Expected Agent Behavior
-                </label>
-                <textarea
-                  rows={4}
-                  value={expectedBehavior}
-                  onChange={(e) => setExpectedBehavior(e.target.value)}
-                  className="w-full rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-3 font-mono text-xs focus:border-[#1A1A1A] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-2">
-                <span className="text-xs font-semibold text-[#034F46]">
-                  {configSaved ? 'Saved and synced with Live Chatbot!' : ''}
-                </span>
-                <button
-                  onClick={handleSaveConfig}
-                  disabled={savingConfig}
-                  className="rounded-full bg-[#034F46] px-5 py-2 text-xs font-semibold text-[#FFFFEB] hover:bg-[#023b34] disabled:opacity-60"
-                >
-                  {savingConfig ? 'Saving...' : 'Save & Sync Chatbot'}
-                </button>
-              </div>
-            </div>
-
-            {/* Connect Any External Chatbot (SDK / Webhook) */}
-            <div className="lg:col-span-5 rounded-2xl border border-[#E4E4D0] bg-white p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-display text-lg font-bold">
-                    Connect any agent
-                  </h2>
-                  <p className="text-xs text-[#4A4A43]">
-                    Stream traces from any external Python or JS chatbot to AgentScope
+                  <p className="text-xs text-[#D1CEC5]">
+                    POST live traces to http://127.0.0.1:8000/api/ingest
                   </p>
                 </div>
                 <button
@@ -732,23 +803,95 @@ export default function AgentScopeDashboard() {
                     setCopiedSdk(true);
                     setTimeout(() => setCopiedSdk(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#E4E4D0] px-3 py-1.5 text-xs font-semibold hover:bg-[#F6F6E0]"
+                  className="inline-flex items-center gap-1.5 bg-white/10 text-[#F5F5F4] px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-white/20"
                 >
-                  {copiedSdk ? <Check className="h-3.5 w-3.5 text-[#034F46]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedSdk ? 'Copied' : 'Copy'}
+                  {copiedSdk ? <Check className="w-3.5 h-3.5 text-[#34D399]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSdk ? 'Copied' : 'Copy snippet'}
                 </button>
               </div>
 
-              <div className="rounded-xl bg-[#F6F6E0] px-3.5 py-2.5 text-xs">
-                <span className="font-semibold">Ingest Endpoint: </span>
-                <code className="font-mono text-[#034F46]">
-                  POST http://127.0.0.1:8000/api/ingest
-                </code>
-              </div>
+              <pre className="font-code text-xs text-[#E0F2FE] overflow-x-auto leading-relaxed">
+{`    _                    _   ____
+   / \\   __ _  ___ _ __ | |_/ ___|  ___ ___  _ __   ___
+  / _ \\ / _\` |/ _ \\ '_ \\| __\\___ \\ / __/ _ \\| '_ \\ / _ \\
+ / ___ \\ (_| |  __/ | | | |_ ___) | (_| (_) | |_) |  __/
+/_/   \\_\\__, |\\___|_| |_|\\__|____/ \\___\\___/| .__/ \\___|
+        |___/                               |_|`}
+              </pre>
 
-              <pre className="overflow-x-auto rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-3.5 font-mono text-[11px] leading-relaxed text-[#1A1A1A]">
+              <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-[11px] text-[#F5F5F4] overflow-x-auto leading-relaxed">
                 {PYTHON_SDK_SNIPPET}
               </pre>
+            </div>
+
+            <div className="lg:col-span-6 bg-[#FAF9F6] border border-[#E5E3DC] rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-base font-semibold">
+                    Company Scenario & Policy
+                  </h2>
+                  <p className="text-xs text-[#5C5A55]">
+                    Reconfigures both the Evaluator and Live Sandbox Chatbot
+                  </p>
+                </div>
+                <a
+                  href="/sandbox"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#E0F2FE] text-[#0369A1] px-3 py-1.5 text-xs font-medium"
+                >
+                  Open Chatbot
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
+                  Company Name
+                </label>
+                <input
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-sm focus:border-[#0A0A0A] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
+                  Policy Documents
+                </label>
+                <textarea
+                  rows={5}
+                  value={policyDocs}
+                  onChange={(e) => setPolicyDocs(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-white p-3 font-code text-xs focus:border-[#0A0A0A] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#5C5A55] mb-1">
+                  Expected Agent Behavior
+                </label>
+                <textarea
+                  rows={4}
+                  value={expectedBehavior}
+                  onChange={(e) => setExpectedBehavior(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-white p-3 font-code text-xs focus:border-[#0A0A0A] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs font-medium text-[#15803D]">
+                  {configSaved ? 'Saved and synced with Sandbox!' : ''}
+                </span>
+                <button
+                  onClick={handleSaveConfig}
+                  disabled={savingConfig}
+                  className="rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
+                >
+                  {savingConfig ? 'Saving...' : 'Save & Sync Chatbot'}
+                </button>
+              </div>
             </div>
           </section>
         )}

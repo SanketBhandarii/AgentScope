@@ -20,9 +20,9 @@ interface TraceFlowGraphProps {
 
 const STATUS_BG: Record<string, string> = {
   ok: '#FFFFFF',
-  error: '#FFF1EE',
-  warning: '#FFF8EB',
-  missing: '#FFF8EB',
+  error: '#FEE2E2',
+  warning: '#FEF3C7',
+  missing: '#FEF3C7',
 };
 
 export function TraceFlowGraph({
@@ -53,10 +53,10 @@ export function TraceFlowGraph({
       data: {
         label: (
           <div className="text-left">
-            <div className="text-xs font-bold text-[#1A1A1A] leading-snug">
+            <div className="text-xs font-semibold text-[#111111] leading-snug">
               {item.title}
             </div>
-            <div className="mt-1 text-[11px] text-[#4A4A43] line-clamp-2">
+            <div className="mt-1 text-[11px] text-[#5C5A55] line-clamp-2">
               {item.content}
             </div>
           </div>
@@ -64,10 +64,11 @@ export function TraceFlowGraph({
       },
       style: {
         background: STATUS_BG[item.status] || '#FFFFFF',
-        border: `1.5px solid ${item.status === 'error' ? '#FF6C4C' : '#1A1A1A'}`,
-        borderRadius: '12px',
+        border: `1px solid ${item.status === 'error' ? '#B91C1C' : '#E5E3DC'}`,
+        borderRadius: '10px',
         padding: '10px 12px',
         width: 205,
+        boxShadow: '0 1px 2px rgba(17, 17, 17, 0.05)',
       },
     }));
 
@@ -79,17 +80,17 @@ export function TraceFlowGraph({
       const isMissing = nextItem.status === 'missing' || item.status === 'missing';
 
       const strokeColor = isMismatch
-        ? '#FF6C4C'
+        ? '#B91C1C'
         : isMissing
-          ? '#FFA946'
-          : '#034F46';
+          ? '#B45309'
+          : '#2F54EB';
 
       return {
         id: `e-${item.id}-${nextItem.id}`,
         source: item.id,
         target: nextItem.id,
         animated: true,
-        style: { stroke: strokeColor, strokeWidth: 2 },
+        style: { stroke: strokeColor, strokeWidth: 1.8 },
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: strokeColor,
@@ -101,7 +102,7 @@ export function TraceFlowGraph({
   }, [steps, verdict, outcomeRecord]);
 
   return (
-    <div className="h-[240px] w-full rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] overflow-hidden">
+    <div className="h-[240px] w-full bg-[#FAF9F6] overflow-hidden">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -109,7 +110,7 @@ export function TraceFlowGraph({
         fitViewOptions={{ padding: 0.2 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#E4E4D0" gap={20} />
+        <Background color="#E5E3DC" gap={20} />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>

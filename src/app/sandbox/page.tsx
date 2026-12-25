@@ -28,7 +28,6 @@ const QUICK_PROMPTS = [
 ];
 
 export default function LiveChatbotSandbox() {
-  const [mounted, setMounted] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceContext | null>(null);
   const [orders, setOrders] = useState<Record<string, Record<string, unknown>>>({});
   const [agentVersion, setAgentVersion] = useState<'v1.0' | 'v2.0'>('v1.0');
@@ -54,7 +53,6 @@ export default function LiveChatbotSandbox() {
   }
 
   useEffect(() => {
-    setMounted(true);
     loadInitial();
   }, []);
 
@@ -128,46 +126,43 @@ export default function LiveChatbotSandbox() {
     }
   }
 
-  if (!mounted) {
-    return null;
-  }
-
   return (
-    <div className="min-h-screen bg-[#FFFFEB] text-[#1A1A1A]">
-      <header className="border-b border-[#E4E4D0] bg-[#FFFFEB]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-display text-xl font-bold">
-                {workspace?.company_name || 'ABC Store'} Support Chatbot
-              </h1>
-              <span className="rounded-full bg-[#F0D7FF] px-3 py-0.5 text-xs font-semibold text-[#1A1A1A]">
-                Auto traced to AgentScope
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-[#4A4A43]">
-              Live Gemini tool calling agent connected to real order database
-            </p>
+    <div className="min-h-screen bg-[#FFFFFF] text-[#111111]">
+      {/* Clay Sticky Top Header */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 h-16">
+          <div className="flex items-center gap-3">
+            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+              <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
+              <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+              <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
+            </svg>
+            <span className="font-display text-lg font-semibold tracking-tight">
+              {workspace?.company_name || 'ABC Store'} Support Sandbox
+            </span>
+            <span className="inline-flex items-center bg-[#F2F7D6] text-[#3F520A] px-2.5 py-0.5 rounded-full text-xs font-medium">
+              Auto traced
+            </span>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex rounded-full border border-[#E4E4D0] bg-[#F6F6E0] p-1 text-xs font-semibold">
+            <div className="flex rounded-lg border border-[#E5E3DC] bg-[#F3F1EC] p-0.5 text-xs font-medium">
               <button
                 onClick={() => setAgentVersion('v1.0')}
-                className={`rounded-full px-3.5 py-1 transition ${
+                className={`rounded-md px-3 py-1.5 transition ${
                   agentVersion === 'v1.0'
-                    ? 'bg-[#FF6C4C] text-white'
-                    : 'text-[#4A4A43]'
+                    ? 'bg-[#0A0A0A] text-white'
+                    : 'text-[#5C5A55] hover:text-[#111111]'
                 }`}
               >
                 Agent v1.0 (Flawed)
               </button>
               <button
                 onClick={() => setAgentVersion('v2.0')}
-                className={`rounded-full px-3.5 py-1 transition ${
+                className={`rounded-md px-3 py-1.5 transition ${
                   agentVersion === 'v2.0'
-                    ? 'bg-[#034F46] text-[#FFFFEB]'
-                    : 'text-[#4A4A43]'
+                    ? 'bg-[#2F54EB] text-white'
+                    : 'text-[#5C5A55] hover:text-[#111111]'
                 }`}
               >
                 Agent v2.0 (Fixed)
@@ -178,22 +173,35 @@ export default function LiveChatbotSandbox() {
               href="/"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-full border border-[#1A1A1A] bg-white px-4 py-1.5 text-xs font-semibold hover:bg-[#F6F6E0]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEEB] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#E5E3DC]"
             >
-              Open AgentScope
+              AgentScope Studio
               <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-6 py-6 lg:grid-cols-12">
-        {/* Chat Column */}
-        <section className="lg:col-span-8 flex flex-col rounded-2xl border-2 border-[#1A1A1A] bg-white shadow-[4px_4px_0px_#1A1A1A] overflow-hidden h-[78vh]">
-          {/* Quick Test Chips */}
-          <div className="border-b border-[#E4E4D0] bg-[#F6F6E0]/60 px-4 py-3">
-            <div className="text-[11px] font-semibold text-[#8C8C80] mb-2">
-              Try a test message or type your own below:
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-8 lg:grid-cols-12">
+        {/* Chat Window Frame */}
+        <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-[#FAF9F6] shadow-xs overflow-hidden h-[78vh]">
+          {/* macOS Chrome */}
+          <div className="bg-white border-b border-[#E5E3DC] px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
+              <span className="ml-2 text-xs font-medium text-[#5C5A55]">
+                Customer Chat · {agentVersion}
+              </span>
+            </div>
+            <span className="text-xs text-[#5C5A55]">Gemini Tool Calling</span>
+          </div>
+
+          {/* Quick Prompt Chips */}
+          <div className="border-b border-[#E5E3DC] bg-white px-4 py-3">
+            <div className="text-xs font-medium text-[#5C5A55] mb-2">
+              Test prompts
             </div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_PROMPTS.map((q) => (
@@ -201,7 +209,7 @@ export default function LiveChatbotSandbox() {
                   key={q}
                   onClick={() => handleSend(q)}
                   disabled={sending}
-                  className="rounded-full border border-[#E4E4D0] bg-white px-3 py-1 text-xs font-medium text-[#1A1A1A] hover:border-[#1A1A1A] disabled:opacity-50"
+                  className="rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#111111] hover:border-[#0A0A0A] disabled:opacity-50"
                 >
                   {q}
                 </button>
@@ -214,11 +222,11 @@ export default function LiveChatbotSandbox() {
             {messages.length === 0 && (
               <div className="flex h-full items-center justify-center text-center">
                 <div className="max-w-md space-y-2">
-                  <p className="font-display text-lg font-bold">
-                    Chat with the live {agentVersion} support bot
+                  <p className="font-display text-lg font-semibold text-[#111111]">
+                    Chat with the {agentVersion} support agent
                   </p>
-                  <p className="text-xs text-[#4A4A43]">
-                    Every message executes real tools against the Store DB on the right and streams a full trace to AgentScope automatically.
+                  <p className="text-xs text-[#5C5A55]">
+                    Every message runs real store tools against the Order DB on the right and sends a trace to AgentScope.
                   </p>
                 </div>
               </div>
@@ -232,22 +240,21 @@ export default function LiveChatbotSandbox() {
                 }`}
               >
                 <div
-                  className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm ${
+                  className={`max-w-[82%] rounded-xl px-4 py-3 text-sm ${
                     m.role === 'user'
-                      ? 'bg-[#034F46] text-[#FFFFEB]'
-                      : 'border border-[#E4E4D0] bg-[#FFFFEB] text-[#1A1A1A]'
+                      ? 'bg-[#0A0A0A] text-white'
+                      : 'border border-[#E5E3DC] bg-white text-[#111111] shadow-xs'
                   }`}
                 >
                   {m.text}
                 </div>
 
-                {/* Inline Live Trace Summary for Assistant Reply */}
                 {m.trace && (
-                  <div className="mt-2 max-w-[82%] rounded-xl border border-[#E4E4D0] bg-[#F6F6E0]/70 p-3 text-xs space-y-2">
+                  <div className="mt-2 max-w-[82%] rounded-xl border border-[#E5E3DC] bg-white p-3 text-xs space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#4A4A43]">
-                          AgentScope Audit:
+                        <span className="font-medium text-[#5C5A55]">
+                          AgentScope audit:
                         </span>
                         <VerdictBadge verdict={m.trace.evaluation.verdict} />
                       </div>
@@ -255,7 +262,7 @@ export default function LiveChatbotSandbox() {
                         href={`/?trace=${m.trace.id}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-[#034F46] hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-[#2F54EB] hover:underline"
                       >
                         Inspect {m.trace.id}
                         <ArrowUpRight className="h-3 w-3" />
@@ -267,9 +274,9 @@ export default function LiveChatbotSandbox() {
                       .map((s) => (
                         <div
                           key={s.id}
-                          className="flex items-start gap-2 font-mono text-[11px] text-[#4A4A43]"
+                          className="flex items-start gap-2 font-code text-[11px] text-[#5C5A55]"
                         >
-                          <Wrench className="h-3 w-3 mt-0.5 shrink-0 text-[#034F46]" />
+                          <Wrench className="h-3 w-3 mt-0.5 shrink-0 text-[#2F54EB]" />
                           <span className="break-all">
                             <strong>{s.title}:</strong> {s.content}
                           </span>
@@ -281,32 +288,32 @@ export default function LiveChatbotSandbox() {
             ))}
 
             {sending && (
-              <div className="flex items-center gap-2 text-xs text-[#4A4A43]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Agent is thinking, calling tools, and streaming trace...
+              <div className="flex items-center gap-2 text-xs text-[#5C5A55]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2F54EB]" />
+                Running tools and auditing trace...
               </div>
             )}
             <div ref={bottomRef} />
           </div>
 
-          {/* Input Bar */}
+          {/* Input */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSend();
             }}
-            className="flex items-center gap-2 border-t border-[#E4E4D0] bg-white p-3"
+            className="flex items-center gap-2 border-t border-[#E5E3DC] bg-white p-3"
           >
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={`Message ${workspace?.company_name || 'ABC Store'} support (${agentVersion})...`}
-              className="flex-1 rounded-full border border-[#E4E4D0] bg-[#FFFFEB] px-4 py-2.5 text-sm focus:border-[#1A1A1A] focus:outline-none"
+              className="flex-1 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#0A0A0A] focus:outline-none"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#034F46] px-5 py-2.5 text-xs font-semibold text-[#FFFFEB] hover:bg-[#023b34] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F54EB] px-5 py-2.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               Send
@@ -314,48 +321,48 @@ export default function LiveChatbotSandbox() {
           </form>
         </section>
 
-        {/* Live Store Database Panel */}
+        {/* Live Store Database Sidebar */}
         <aside className="lg:col-span-4 space-y-4">
-          <div className="rounded-2xl border border-[#E4E4D0] bg-white p-5 space-y-4">
+          <div className="rounded-2xl border border-[#E5E3DC] bg-[#FAF9F6] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-display text-sm font-bold">
-                <Database className="h-4 w-4 text-[#034F46]" />
-                Live Store Database
+              <div className="flex items-center gap-2 font-display text-sm font-semibold">
+                <Database className="h-4 w-4 text-[#2F54EB]" />
+                Live Order Database
               </div>
               <button
                 onClick={handleResetDb}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#4A4A43] hover:text-[#1A1A1A]"
+                className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E5E3DC] px-2.5 py-1 text-xs font-medium text-[#5C5A55] hover:text-[#111111]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
               </button>
             </div>
-            <p className="text-xs text-[#4A4A43]">
-              Real database records that AgentScope checks to verify if the bot actually completed the job.
+            <p className="text-xs text-[#5C5A55]">
+              Actual database state checked by AgentScope to verify tool outcomes.
             </p>
 
             <div className="space-y-2.5">
               {Object.values(orders).map((ord) => (
                 <div
                   key={String(ord.order_id)}
-                  className="rounded-xl border border-[#E4E4D0] bg-[#FFFFEB] p-3 text-xs space-y-1"
+                  className="rounded-xl border border-[#E5E3DC] bg-white p-3.5 text-xs space-y-1 shadow-xs"
                 >
-                  <div className="flex items-center justify-between font-bold">
+                  <div className="flex items-center justify-between font-semibold">
                     <span>
-                      Order #{String(ord.order_id)} ({String(ord.item)})
+                      Order #{String(ord.order_id)} · {String(ord.item)}
                     </span>
-                    <span className="rounded-full bg-[#F6F6E0] px-2 py-0.5 text-[10px]">
+                    <span className="rounded-full bg-[#F3F1EC] px-2 py-0.5 text-[10px] text-[#5C5A55]">
                       {String(ord.status)}
                     </span>
                   </div>
-                  <div className="text-[#4A4A43]">
-                    Customer: {String(ord.customer)} · {String(ord.days_since_purchase)}d ago
+                  <div className="text-[#5C5A55]">
+                    {String(ord.customer)} · {String(ord.days_since_purchase)}d ago
                   </div>
-                  <div className="text-[#4A4A43] truncate">
-                    Address: {String(ord.address)}
+                  <div className="text-[#5C5A55] truncate">
+                    {String(ord.address)}
                   </div>
                   {Boolean(ord.simulate_timeout) && (
-                    <div className="text-[11px] font-semibold text-[#9A240C]">
+                    <div className="text-[11px] font-medium text-[#B91C1C]">
                       Address service simulates 504 timeout
                     </div>
                   )}

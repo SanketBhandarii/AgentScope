@@ -1,36 +1,33 @@
 @import "tailwindcss";
 
 :root {
-  --color-cream: #FFFFEB;
-  --color-cream-alt: #F6F6E0;
-  --color-cream-line: #E4E4D0;
-  --color-ink: #1A1A1A;
-  --color-ink-muted: #4A4A43;
-  --color-mute: #8C8C80;
-  --color-ghost: #C9C9B8;
-  --color-forest-green: #034F46;
-  --color-lavender: #F0D7FF;
-  --color-amber: #FFA946;
-  --color-pink: #FFBCF2;
-  --color-mint: #34D399;
-  --color-coral: #FF6C4C;
+  --color-primary: #0A0A0A;
+  --color-secondary: #F0EEEB;
+  --color-action: #2F54EB;
+  --color-surface: #FFFFFF;
+  --color-surface-cream: #FAF9F6;
+  --color-surface-oat: #F3F1EC;
+  --color-surface-dark: #141413;
+  --color-ink: #111111;
+  --color-muted: #5C5A55;
+  --color-outline: #E5E3DC;
+  --color-outline-strong: #D1CEC5;
 }
 
 body {
-  background-color: #FFFFEB;
-  color: #1A1A1A;
-  font-family: var(--font-plus-jakarta), sans-serif;
+  background-color: #FFFFFF;
+  color: #111111;
+  font-family: var(--font-body), sans-serif;
 }
 
 .font-display {
-  font-family: var(--font-dm-sans), sans-serif;
+  font-family: var(--font-display), sans-serif;
 }
 
-.font-serif-italic {
-  font-family: var(--font-dm-serif), serif;
-  font-style: italic;
+.font-code {
+  font-family: var(--font-code), monospace;
 }
 
 .react-flow__node {
-  font-family: var(--font-plus-jakarta), sans-serif;
+  font-family: var(--font-body), sans-serif;
 }
