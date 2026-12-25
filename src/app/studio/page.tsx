@@ -99,9 +99,16 @@ export default function TracingStudioPage() {
   }, []);
 
   useEffect(() => {
-    syncWorkspace(true);
-    const timer = setInterval(() => syncWorkspace(false), 3000);
-    return () => clearInterval(timer);
+    const initTimer = setTimeout(() => {
+      void syncWorkspace(true);
+    }, 0);
+    const timer = setInterval(() => {
+      void syncWorkspace(false);
+    }, 3000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(timer);
+    };
   }, [syncWorkspace]);
 
   const selectedTrace = useMemo(

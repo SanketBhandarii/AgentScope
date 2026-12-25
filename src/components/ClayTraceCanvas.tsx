@@ -147,28 +147,29 @@ export function ClayTraceCanvas({
     trace.steps[trace.steps.length - 1];
 
   const totalStages = trace.steps.length + 1;
-  const [revealedCount, setRevealedCount] = useState<number>(
-    autoPlay ? 1 : totalStages
-  );
   const [playNonce, setPlayNonce] = useState(0);
+  const animKey = `${trace.id}:${playNonce}`;
+  const [animState, setAnimState] = useState({ key: animKey, count: 1 });
+
+  const revealedCount = !autoPlay
+    ? totalStages
+    : animState.key === animKey
+      ? animState.count
+      : 1;
 
   useEffect(() => {
-    if (!autoPlay) {
-      setRevealedCount(totalStages);
-      return;
-    }
-    setRevealedCount(1);
+    if (!autoPlay) return;
     let current = 1;
     const interval = setInterval(() => {
       current += 1;
-      setRevealedCount(current);
+      setAnimState({ key: animKey, count: current });
       if (current >= totalStages) {
         clearInterval(interval);
       }
     }, 650);
 
     return () => clearInterval(interval);
-  }, [trace.id, totalStages, autoPlay, playNonce]);
+  }, [animKey, totalStages, autoPlay]);
 
   const activeStep = trace.steps.find((s) => s.id === selectedStepId) || null;
   const hasMismatch =
