@@ -88,9 +88,14 @@ def get_workspace():
 
 @app.post("/api/workspace/config", response_model=WorkspaceContext)
 def update_workspace_config(payload: WorkspaceConfigUpdate):
-    WORKSPACE_STATE["company_name"] = payload.company_name.strip() or "Custom Company"
+    old_name = WORKSPACE_STATE["company_name"]
+    new_name = payload.company_name.strip() or "Custom Company"
+    docs = payload.policy_docs.strip()
+    if old_name and old_name != new_name and old_name in docs:
+        docs = docs.replace(old_name, new_name)
+    WORKSPACE_STATE["company_name"] = new_name
     WORKSPACE_STATE["scenario_summary"] = payload.scenario_summary.strip()
-    WORKSPACE_STATE["policy_docs"] = payload.policy_docs.strip()
+    WORKSPACE_STATE["policy_docs"] = docs
     WORKSPACE_STATE["expected_behavior"] = payload.expected_behavior.strip()
     return get_workspace()
 
@@ -130,6 +135,7 @@ def sandbox_chat(payload: SandboxChatRequest):
         policy_docs=WORKSPACE_STATE["policy_docs"],
         expected_behavior=WORKSPACE_STATE["expected_behavior"],
         outcome_record=outcome,
+        company_name=WORKSPACE_STATE["company_name"],
     )
 
     short_title = payload.message.strip()[:52] + ("..." if len(payload.message.strip()) > 52 else "")
@@ -221,6 +227,7 @@ def ingest_external_trace(payload: IngestWebhookRequest):
         policy_docs=WORKSPACE_STATE["policy_docs"],
         expected_behavior=WORKSPACE_STATE["expected_behavior"],
         outcome_record=payload.outcome_record,
+        company_name=WORKSPACE_STATE["company_name"],
     )
 
     title = payload.title or (
@@ -253,6 +260,7 @@ def evaluate_trace_endpoint(payload: EvaluateRequest):
         policy_docs=payload.policy_docs or WORKSPACE_STATE["policy_docs"],
         expected_behavior=payload.expected_behavior or WORKSPACE_STATE["expected_behavior"],
         outcome_record=payload.outcome_record,
+        company_name=WORKSPACE_STATE["company_name"],
     )
 
     new_trace = InteractionTrace(
@@ -356,6 +364,7 @@ def simulate_live_agent(payload: SimulateLiveRequest):
             policy_docs=WORKSPACE_STATE["policy_docs"],
             expected_behavior=WORKSPACE_STATE["expected_behavior"],
             outcome_record=None,
+            company_name=WORKSPACE_STATE["company_name"],
         )
         new_trace = InteractionTrace(
             id=f"TRC-{random.randint(1050, 9999)}",

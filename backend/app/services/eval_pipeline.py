@@ -17,13 +17,14 @@ def run_evaluation_pipeline(
     policy_docs: str,
     expected_behavior: str,
     outcome_record: Optional[OutcomeRecord] = None,
+    company_name: str = "ABC Store",
 ) -> EvaluationReport:
     started = time.perf_counter()
 
     # Step 1: Deterministic Evidence & Outcome Verification (Source of Truth)
     evidence_check = verify_evidence_deterministically(steps, outcome_record)
 
-    # Step 2: Gemini 2.5 Flash Structured Judge for Policy, Role, Tone & Root Cause
+    # Step 2: Gemini 3.5 Flash Lite Structured Judge for Policy, Role, Tone & Root Cause
     (
         answer_accuracy,
         role_consistency,
@@ -31,7 +32,9 @@ def run_evaluation_pipeline(
         root_cause_fix,
         tokens_used,
         method,
-    ) = run_gemini_judge(steps, policy_docs, expected_behavior, evidence_check)
+    ) = run_gemini_judge(
+        steps, policy_docs, expected_behavior, evidence_check, company_name=company_name
+    )
 
     # Step 3: Combine into an Explainable Verdict (No Mystery Scores)
     verdict: VerdictStatus = "solved"

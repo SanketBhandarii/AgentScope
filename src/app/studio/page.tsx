@@ -160,6 +160,7 @@ export default function TracingStudioPage() {
       if (res.ok) {
         const updated: WorkspaceContext = await res.json();
         setWorkspace(updated);
+        setPolicyDocs(updated.policy_docs);
         setConfigSaved(true);
         setTimeout(() => setConfigSaved(false), 3000);
       }

@@ -141,6 +141,7 @@ def run_gemini_judge(
     policy_docs: str,
     expected_behavior: str,
     evidence_check: EvidenceCheckResult,
+    company_name: str = "ABC Store",
 ) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, int, str]:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
@@ -155,6 +156,9 @@ def run_gemini_judge(
         prompt = f"""You are AgentScope, an Applied AI Reliability Auditor.
 Evaluate this customer support interaction using ONLY the provided evidence.
 If execution records are missing, do NOT invent facts—mark uncertain and explain the gap.
+
+ACTIVE COMPANY NAME: {company_name}
+(Note: Always treat "{company_name}" as the official company name even if older policy snippets still mention a template name.)
 
 COMPANY POLICY DOCUMENTS:
 {policy_docs}
