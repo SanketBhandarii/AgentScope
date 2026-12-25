@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { InteractionTrace, WorkspaceContext } from '@/types/agentScope';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
+import { PlushTileCard } from '@/components/PlushTileCard';
 import { TinctureSloshButton } from '@/components/TinctureSloshButton';
-import { ArrowRight, ArrowUpRight, Check, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
 
@@ -93,22 +94,21 @@ export default function ClayLandingPage() {
             </div>
 
             <TinctureSloshButton
+              label="Live chatbot"
               href="/sandbox"
               target="_blank"
               variant="light"
-              className="px-4 py-2 text-[14px]"
-            >
-              Live chatbot
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </TinctureSloshButton>
+              width={154}
+              height={48}
+            />
 
             <TinctureSloshButton
+              label="Start tracing"
               href="/studio"
-              variant="dark"
-              className="px-4 py-2 text-[14px]"
-            >
-              Start tracing
-            </TinctureSloshButton>
+              variant="blue"
+              width={162}
+              height={48}
+            />
           </div>
         </div>
       </header>
@@ -125,22 +125,20 @@ export default function ClayLandingPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
               <TinctureSloshButton
+                label="Start tracing"
                 href="/studio"
-                variant="dark"
-                className="px-6 py-3 text-[14px]"
-              >
-                Start tracing
-                <ArrowRight className="w-4 h-4" />
-              </TinctureSloshButton>
+                variant="blue"
+                width={190}
+                height={54}
+              />
               <TinctureSloshButton
+                label="Open live chatbot"
                 href="/sandbox"
                 target="_blank"
                 variant="light"
-                className="px-6 py-3 text-[14px]"
-              >
-                Open live chatbot
-                <ArrowUpRight className="w-4 h-4" />
-              </TinctureSloshButton>
+                width={210}
+                height={54}
+              />
             </div>
           </div>
 
@@ -263,13 +261,19 @@ export default function ClayLandingPage() {
               </button>
             </div>
 
-            <div className="rounded-[24px] border border-[#E5E3DC] bg-white p-6 lg:p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center shadow-xs">
-              <div className="md:col-span-5 overflow-hidden rounded-[16px] border border-[#E5E3DC]">
-                <img
-                  src={showcaseTab === 'v1' ? '/images/image_1.png' : '/images/image_2.png'}
-                  alt={showcaseTab === 'v1' ? 'Agent v1.0 reliability visual' : 'Agent v2.0 reliability visual'}
-                  className="w-full h-60 object-cover"
-                />
+            <div className="rounded-[24px] border border-[#E5E3DC] bg-white p-6 lg:p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+              <div className="md:col-span-5">
+                {showcaseTab === 'v1' ? (
+                  <PlushTileCard background="#FFFFFF" />
+                ) : (
+                  <div className="overflow-hidden rounded-[16px] border border-[#E5E3DC]">
+                    <img
+                      src="/images/image_2.png"
+                      alt="Agent v2.0 reliability visual"
+                      className="w-full h-[280px] object-cover"
+                    />
+                  </div>
+                )}
               </div>
               <div className="md:col-span-7 space-y-4">
                 <p className="text-[18px] leading-[28px] text-[#111111]">

@@ -183,12 +183,12 @@ export function ClayTraceCanvas({
     const isSelected = selectedStepId === step.id;
     const isErr = step.status === 'error';
 
-    return `cursor-pointer w-full text-left rounded-xl p-4 transition-shadow ${
+    return `cursor-pointer w-full text-left rounded-xl p-4 border transition-colors ${
       isSelected
-        ? 'bg-white border border-[#D1CEC5] shadow-[0_8px_24px_rgba(17,17,17,0.09)]'
+        ? 'bg-[#F0F7FF]/70 border-[#93C5FD]'
         : isErr
-          ? 'bg-[#FEF2F2] shadow-xs hover:shadow-sm'
-          : 'bg-white shadow-xs hover:shadow-md'
+          ? 'bg-[#FEF2F2] border-[#FCA5A5] hover:border-[#F87171]'
+          : 'bg-white border-[#E5E3DC] hover:border-[#D1CEC5]'
     }`;
   }
 
@@ -211,7 +211,7 @@ export function ClayTraceCanvas({
           <button
             type="button"
             onClick={() => setPlayNonce((n) => n + 1)}
-            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#111111] shadow-xs hover:bg-[#FAF9F6]"
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-medium text-[#111111] hover:bg-[#FAF9F6]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Replay
@@ -368,12 +368,12 @@ export function ClayTraceCanvas({
               y: outcomeRevealed ? 0 : 8,
             }}
             transition={{ duration: 0.35, ease: 'easeOut' }}
-            className={`rounded-xl p-4 shadow-xs ${
+            className={`rounded-xl border p-4 ${
               trace.outcome_record && !trace.outcome_record.verified
-                ? 'bg-[#FEF2F2]'
+                ? 'border-[#FCA5A5] bg-[#FEF2F2]'
                 : isUncertain
-                  ? 'bg-[#FFFBEB]'
-                  : 'bg-[#F2F7D6]/75'
+                  ? 'border-[#FCD34D] bg-[#FFFBEB]'
+                  : 'border-[#BBF7D0] bg-[#F2F7D6]/75'
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -417,7 +417,7 @@ export function ClayTraceCanvas({
         <motion.div
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white rounded-xl p-5 shadow-md space-y-2.5"
+          className="bg-white border border-[#E5E3DC] rounded-xl p-5 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">

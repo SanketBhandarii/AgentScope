@@ -14,7 +14,7 @@ import { RubberStamp } from '@/components/RubberStamp';
 import { TinctureSloshButton } from '@/components/TinctureSloshButton';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
-import { ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Search } from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
 
@@ -196,33 +196,29 @@ export default function TracingStudioPage() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5">
             <TinctureSloshButton
+              label="Live Chatbot"
               href="/sandbox"
               target="_blank"
               variant="light"
-              className="px-4 py-2 text-[13px]"
-            >
-              Open Live Chatbot
-              <ArrowUpRight className="w-4 h-4" />
-            </TinctureSloshButton>
-
+              width={158}
+              height={48}
+            />
             <TinctureSloshButton
+              label="Simulate"
               onClick={() => setIsSimOpen(true)}
               variant="blue"
-              className="px-4 py-2 text-[13px]"
-            >
-              <Plus className="w-4 h-4" />
-              Simulate
-            </TinctureSloshButton>
-
+              width={136}
+              height={48}
+            />
             <TinctureSloshButton
+              label="Upload trace"
               onClick={() => setIsUploadOpen(true)}
-              variant="dark"
-              className="px-4 py-2 text-[13px]"
-            >
-              Upload trace
-            </TinctureSloshButton>
+              variant="blue"
+              width={156}
+              height={48}
+            />
           </div>
         </div>
       </header>
@@ -274,10 +270,10 @@ export default function TracingStudioPage() {
                           setSelectedId(trace.id);
                           setSelectedStepId('');
                         }}
-                        className={`cursor-pointer w-full text-left rounded-xl p-4 transition-all ${
+                        className={`cursor-pointer w-full text-left rounded-xl p-4 border transition-colors ${
                           isSelected
-                            ? 'bg-white border border-[#D1CEC5] shadow-[0_8px_24px_rgba(17,17,17,0.08)]'
-                            : 'bg-[#FFFFFF]/65 border border-[#E5E3DC]/70 hover:bg-white hover:shadow-xs'
+                            ? 'bg-[#F0F7FF]/65 border-[#93C5FD]'
+                            : 'bg-white border-[#E5E3DC] hover:bg-[#FAF9F6]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -301,7 +297,7 @@ export default function TracingStudioPage() {
               {/* Right: Workflow + Stamps + Help */}
               <div className="lg:col-span-8 space-y-6">
                 {/* Main Execution Workflow Card (No dots, no Timeline tab) */}
-                <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden shadow-xs">
+                <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
                   <div className="border-b border-[#E5E3DC] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <h2 className="font-display text-lg font-semibold text-[#111111]">
@@ -324,7 +320,7 @@ export default function TracingStudioPage() {
                 </div>
 
                 {/* Analysis & Actionable Help */}
-                <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5 shadow-xs">
+                <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E5E3DC]">
                     <div className="min-w-0">
                       <h3 className="font-display text-lg font-semibold text-[#111111]">
@@ -394,7 +390,7 @@ export default function TracingStudioPage() {
                       return (
                         <div
                           key={`${selectedTrace.id}-${label}`}
-                          className={`relative rounded-xl border p-5 pr-24 min-h-[120px] shadow-xs ${cardStyle}`}
+                          className={`relative rounded-xl border p-5 pr-24 min-h-[120px] ${cardStyle}`}
                         >
                           <RubberStamp
                             status={dim.status}
