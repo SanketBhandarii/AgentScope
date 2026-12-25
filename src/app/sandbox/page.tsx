@@ -58,10 +58,6 @@ export default function LiveChatbotSandbox() {
     loadInitial();
   }, []);
 
-  if (!mounted) {
-    return null;
-  }
-
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
@@ -130,6 +126,10 @@ export default function LiveChatbotSandbox() {
       setOrders(d.orders || {});
       setMessages([]);
     }
+  }
+
+  if (!mounted) {
+    return null;
   }
 
   return (

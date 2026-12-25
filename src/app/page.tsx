@@ -101,10 +101,6 @@ export default function AgentScopeDashboard() {
     return () => clearInterval(timer);
   }, [syncWorkspace]);
 
-  if (!mounted) {
-    return null;
-  }
-
   const selectedTrace = useMemo(
     () => traces.find((t) => t.id === selectedId) || traces[0] || null,
     [traces, selectedId]
@@ -195,6 +191,10 @@ export default function AgentScopeDashboard() {
   const alreadyATest =
     selectedTrace &&
     regressionTests.some((r) => r.source_trace_id === selectedTrace.id);
+
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-[#FFFFEB] text-[#1A1A1A]">
