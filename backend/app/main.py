@@ -17,7 +17,9 @@ from app.data.seed_data import (
     get_initial_traces,
 )
 from app.models.schemas import (
+    AutoProbeResponse,
     BatchEvaluateRequest,
+    CounterfactualReplayResponse,
     CreateRegressionRequest,
     EvaluateRequest,
     IngestWebhookRequest,
@@ -30,6 +32,10 @@ from app.models.schemas import (
     TraceStep,
     WorkspaceConfigUpdate,
     WorkspaceContext,
+)
+from app.services.autoprobe import (
+    generate_redteam_prompts,
+    synthesize_guardrail_rule,
 )
 from app.services.eval_pipeline import run_evaluation_pipeline
 from app.services.sandbox_agent import run_live_chatbot_turn
@@ -57,6 +63,7 @@ WORKSPACE_STATE = {
     "scenario_summary": SCENARIO_SUMMARY,
     "policy_docs": POLICY_DOCS,
     "expected_behavior": EXPECTED_BEHAVIOR,
+    "learned_guardrails": [],
 }
 
 TRACES_DB: List[InteractionTrace] = get_initial_traces()
@@ -81,9 +88,16 @@ def get_workspace():
         scenario_summary=WORKSPACE_STATE["scenario_summary"],
         policy_docs=WORKSPACE_STATE["policy_docs"],
         expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        active_guardrails=WORKSPACE_STATE["learned_guardrails"],
         traces=TRACES_DB,
         regression_tests=REGRESSION_DB,
     )
+
+
+@app.post("/api/traces/clear", response_model=WorkspaceContext)
+def clear_traces():
+    TRACES_DB.clear()
+    return get_workspace()
 
 
 @app.post("/api/workspace/config", response_model=WorkspaceContext)
@@ -128,6 +142,7 @@ def sandbox_chat(payload: SandboxChatRequest):
         expected_behavior=WORKSPACE_STATE["expected_behavior"],
         agent_version=payload.agent_version,
         history=payload.history,
+        learned_guardrails=WORKSPACE_STATE["learned_guardrails"],
     )
 
     report = run_evaluation_pipeline(
@@ -387,3 +402,103 @@ def simulate_live_agent(payload: SimulateLiveRequest):
         )
     )
     return chat_res.trace
+
+
+@app.post("/api/traces/{trace_id}/counterfactual-replay", response_model=CounterfactualReplayResponse)
+def counterfactual_replay(trace_id: str):
+    """
+    Closed-Loop Self-Healing Engine:
+    1) Synthesizes a targeted guardrail rule from the failed trace.
+    2) Injects that guardrail into the live v2.0 agent.
+    3) Replays the EXACT customer prompt live against real backend tools & ORDERS_DB.
+    4) Proves Before vs After improvement and registers a regression test.
+    """
+    before_trace = next((t for t in TRACES_DB if t.id == trace_id), None)
+    if not before_trace:
+        raise HTTPException(status_code=404, detail="Trace not found.")
+
+    user_step = next((s for s in before_trace.steps if s.type == "user_message"), None)
+    customer_prompt = user_step.content if user_step else before_trace.title
+
+    learned_rule = synthesize_guardrail_rule(
+        before_trace,
+        company_name=WORKSPACE_STATE["company_name"],
+        policy_docs=WORKSPACE_STATE["policy_docs"],
+    )
+    if learned_rule not in WORKSPACE_STATE["learned_guardrails"]:
+        WORKSPACE_STATE["learned_guardrails"].append(learned_rule)
+
+    # Replay exact prompt on patched v2.0 agent
+    reply, steps, outcome = run_live_chatbot_turn(
+        user_message=customer_prompt,
+        company_name=WORKSPACE_STATE["company_name"],
+        policy_docs=WORKSPACE_STATE["policy_docs"],
+        expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        agent_version="v2.0",
+        history=None,
+        learned_guardrails=WORKSPACE_STATE["learned_guardrails"],
+    )
+
+    report = run_evaluation_pipeline(
+        steps=steps,
+        policy_docs=WORKSPACE_STATE["policy_docs"],
+        expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        outcome_record=outcome,
+        company_name=WORKSPACE_STATE["company_name"],
+    )
+
+    after_trace = InteractionTrace(
+        id=f"TRC-{random.randint(1050, 9999)}",
+        title=f"Replay Fix: {before_trace.title[:40]}",
+        customer_name=before_trace.customer_name,
+        agent_version="v2.0",
+        created_at="Just now (Replayed)",
+        steps=steps,
+        outcome_record=outcome,
+        evaluation=report,
+    )
+    TRACES_DB.insert(0, after_trace)
+
+    existing_reg = next((t for t in REGRESSION_DB if t.source_trace_id == before_trace.id), None)
+    if existing_reg:
+        existing_reg.status_v2 = "pass" if report.verdict == "solved" else "fail"
+        reg_test = existing_reg
+    else:
+        reg_test = RegressionTest(
+            id=f"REG-{len(REGRESSION_DB) + 1:02d}",
+            source_trace_id=before_trace.id,
+            title=f"Auto-Fix: {before_trace.title}",
+            rule_checked=learned_rule,
+            expected_verdict="solved",
+            status_v1="fail",
+            status_v2="pass" if report.verdict == "solved" else "fail",
+        )
+        REGRESSION_DB.insert(0, reg_test)
+
+    return CounterfactualReplayResponse(
+        before_trace=before_trace,
+        after_trace=after_trace,
+        learned_rule=learned_rule,
+        regression_test=reg_test,
+        active_guardrails=WORKSPACE_STATE["learned_guardrails"],
+    )
+
+
+@app.post("/api/workspace/autoprobe", response_model=AutoProbeResponse)
+def autoprobe_policy():
+    """Generate 3 tricky policy-trap prompts from active Policy Docs and run them live on v1.0."""
+    prompts = generate_redteam_prompts(
+        company_name=WORKSPACE_STATE["company_name"],
+        policy_docs=WORKSPACE_STATE["policy_docs"],
+    )
+    results: List[InteractionTrace] = []
+    for p in prompts:
+        res = sandbox_chat(
+            SandboxChatRequest(
+                message=p,
+                agent_version="v1.0",
+                customer_name="RedTeam Probe",
+            )
+        )
+        results.append(res.trace)
+    return AutoProbeResponse(generated_prompts=prompts, traces=results)

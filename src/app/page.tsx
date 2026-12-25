@@ -420,13 +420,13 @@ export default function ClayLandingPage() {
                   <span className="text-[12px] text-[#5C5A55]">When called · /api/ingest</span>
                   <h4 className="text-[16px] font-semibold text-[#111111]">Capture interaction trace</h4>
                 </article>
-                <article className="bg-white border border-[#E5E3DC] rounded-[12px] p-4 shadow-xs">
+                <article className="bg-white border border-[#E5E3DC] rounded-[12px] p-4">
                   <h4 className="text-[16px] font-semibold text-[#111111]">Deterministic + Gemini Audit</h4>
                   <p className="text-[13px] text-[#5C5A55]">Tool codes · Policy docs · Outcome DB</p>
                 </article>
                 <div className="grid grid-cols-2 gap-3">
-                  <article className="bg-white border border-[#E5E3DC] rounded-[12px] p-4 shadow-xs">
-                    <span className="inline-block bg-[#F2F7D6] text-[#3F520A] px-2.5 py-0.5 rounded-full text-[12px] font-medium mb-1">
+                  <article className="bg-white border border-[#E5E3DC] rounded-[12px] p-4">
+                    <span className="inline-block bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 rounded-full text-[12px] font-medium mb-1">
                       Solved
                     </span>
                     <h5 className="text-[14px] font-semibold text-[#111111]">Verified action</h5>

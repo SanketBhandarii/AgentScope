@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { InteractionTrace, WorkspaceContext } from '@/types/agentScope';
 import { VerdictBadge } from '@/components/VerdictBadge';
 import {
@@ -9,6 +11,7 @@ import {
   Loader2,
   RotateCcw,
   Send,
+  ShieldCheck,
   Wrench,
 } from 'lucide-react';
 
@@ -39,8 +42,8 @@ export default function LiveChatbotSandbox() {
   async function loadInitial() {
     try {
       const [wsRes, ordRes] = await Promise.all([
-        fetch('/api/backend/workspace'),
-        fetch('/api/backend/sandbox/orders'),
+        fetch('/api/backend/workspace', { cache: 'no-store' }),
+        fetch('/api/backend/sandbox/orders', { cache: 'no-store' }),
       ]);
       if (wsRes.ok) setWorkspace(await wsRes.json());
       if (ordRes.ok) {
@@ -53,7 +56,7 @@ export default function LiveChatbotSandbox() {
   }
 
   useEffect(() => {
-    loadInitial();
+    void loadInitial();
   }, []);
 
   useEffect(() => {
@@ -126,40 +129,54 @@ export default function LiveChatbotSandbox() {
     }
   }
 
+  const guardrailsCount = workspace?.active_guardrails?.length || 0;
+
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#111111]">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#111111] flex flex-col">
       {/* Clay Sticky Top Header */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 h-16">
           <div className="flex items-center gap-3">
-            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
-              <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
-              <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
-              <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
-            </svg>
-            <span className="font-display text-lg font-semibold tracking-tight">
-              {workspace?.company_name || 'ABC Store'} Support Sandbox
+            <Link href="/" className="flex items-center gap-2 text-[#111111]">
+              <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
+                <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
+                <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
+                <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
+              </svg>
+              <span className="font-display text-[19px] font-semibold tracking-tight">
+                {workspace?.company_name || 'ABC Store'} Support
+              </span>
+            </Link>
+
+            <span className="inline-flex items-center bg-[#ECFDF5] border border-[#86EFAC] text-[#15803D] px-2.5 py-0.5 rounded-full text-xs font-medium">
+              Live · Auto-audited
             </span>
-            <span className="inline-flex items-center bg-[#F2F7D6] text-[#3F520A] px-2.5 py-0.5 rounded-full text-xs font-medium">
-              Auto traced
-            </span>
+
+            {guardrailsCount > 0 && agentVersion === 'v2.0' && (
+              <span className="hidden sm:inline-flex items-center gap-1 bg-[#EEF2FF] border border-[#C7D2FE] text-[#2F54EB] px-2.5 py-0.5 rounded-full text-xs font-medium">
+                <ShieldCheck className="w-3 h-3" />
+                {guardrailsCount} learned guardrail{guardrailsCount > 1 ? 's' : ''}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex rounded-lg border border-[#E5E3DC] bg-[#F3F1EC] p-0.5 text-xs font-medium">
+            <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs font-medium">
               <button
+                type="button"
                 onClick={() => setAgentVersion('v1.0')}
-                className={`rounded-md px-3 py-1.5 transition ${
+                className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   agentVersion === 'v1.0'
-                    ? 'bg-[#0A0A0A] text-white'
+                    ? 'bg-[#111111] text-white'
                     : 'text-[#5C5A55] hover:text-[#111111]'
                 }`}
               >
                 Agent v1.0 (Flawed)
               </button>
               <button
+                type="button"
                 onClick={() => setAgentVersion('v2.0')}
-                className={`rounded-md px-3 py-1.5 transition ${
+                className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   agentVersion === 'v2.0'
                     ? 'bg-[#2F54EB] text-white'
                     : 'text-[#5C5A55] hover:text-[#111111]'
@@ -173,37 +190,40 @@ export default function LiveChatbotSandbox() {
               href="/studio"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEEB] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#E5E3DC]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEEB] px-3.5 py-2 text-xs font-medium text-[#111111] hover:bg-[#E5E3DC] transition-colors"
             >
-              AgentScope Studio
+              Open Studio
               <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-8 lg:grid-cols-12">
-        {/* Chat Window Frame */}
-        <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-[#FAF9F6] shadow-xs overflow-hidden h-[78vh]">
-          <div className="bg-white border-b border-[#E5E3DC] px-5 py-3 flex items-center justify-between">
-            <span className="text-sm font-medium text-[#111111]">
-              Customer Chat · {agentVersion}
+      <main className="mx-auto w-full max-w-7xl grid grid-cols-1 gap-6 px-6 py-7 lg:grid-cols-12">
+        {/* Clean Chat Workspace */}
+        <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-white overflow-hidden h-[78vh]">
+          <div className="border-b border-[#E5E3DC] bg-[#FAF9F6] px-5 py-3 flex items-center justify-between">
+            <span className="text-sm font-semibold text-[#111111]">
+              Customer Conversation · {agentVersion}
             </span>
-            <span className="text-xs text-[#5C5A55]">Gemini Tool Calling</span>
+            <span className="text-xs text-[#5C5A55]">
+              Gemini Function Calling + Evidence Verifier
+            </span>
           </div>
 
-          {/* Quick Prompt Chips */}
-          <div className="border-b border-[#E5E3DC] bg-white px-4 py-3">
+          {/* Quick Prompt Bar */}
+          <div className="border-b border-[#E5E3DC] bg-white px-5 py-3">
             <div className="text-xs font-medium text-[#5C5A55] mb-2">
-              Test prompts
+              Quick scenarios
             </div>
             <div className="flex flex-wrap gap-1.5">
               {QUICK_PROMPTS.map((q) => (
                 <button
                   key={q}
+                  type="button"
                   onClick={() => handleSend(q)}
                   disabled={sending}
-                  className="rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1 text-xs font-medium text-[#111111] hover:border-[#0A0A0A] disabled:opacity-50"
+                  className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#111111] hover:border-[#2F54EB] hover:bg-[#F0F7FF] disabled:opacity-50 transition-colors"
                 >
                   {q}
                 </button>
@@ -211,103 +231,112 @@ export default function LiveChatbotSandbox() {
             </div>
           </div>
 
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Chat Feed */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-5 bg-[#FAF9F6]">
             {messages.length === 0 && (
               <div className="flex h-full items-center justify-center text-center">
-                <div className="max-w-md space-y-2">
+                <div className="max-w-md space-y-2 rounded-2xl border border-[#E5E3DC] bg-white p-6">
                   <p className="font-display text-lg font-semibold text-[#111111]">
-                    Chat with the {agentVersion} support agent
+                    Test {workspace?.company_name || 'ABC Store'} Support ({agentVersion})
                   </p>
-                  <p className="text-xs text-[#5C5A55]">
-                    Every message runs real store tools against the Order DB on the right and sends a trace to AgentScope.
+                  <p className="text-sm text-[#5C5A55]">
+                    Ask about any order on the right. Every reply runs real store tools and streams an audited trace straight into AgentScope Studio.
                   </p>
                 </div>
               </div>
             )}
 
             {messages.map((m) => (
-              <div
+              <motion.div
                 key={m.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18 }}
                 className={`flex flex-col ${
                   m.role === 'user' ? 'items-end' : 'items-start'
                 }`}
               >
                 <div
-                  className={`max-w-[82%] rounded-xl px-4 py-3 text-sm ${
+                  className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#0A0A0A] text-white'
-                      : 'border border-[#E5E3DC] bg-white text-[#111111] shadow-xs'
+                      ? 'bg-[#2F54EB] text-white'
+                      : 'border border-[#E5E3DC] bg-white text-[#111111]'
                   }`}
                 >
                   {m.text}
                 </div>
 
                 {m.trace && (
-                  <div className="mt-2 max-w-[82%] rounded-xl border border-[#E5E3DC] bg-white p-3 text-xs space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-2 max-w-[82%] rounded-xl border border-[#E5E3DC] bg-white px-4 py-2.5 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-[#5C5A55]">
-                          AgentScope audit:
-                        </span>
                         <VerdictBadge verdict={m.trace.evaluation.verdict} />
+                        <span className="text-[#5C5A55]">
+                          {m.trace.evaluation.dimensions.task_completion.summary}
+                        </span>
                       </div>
                       <a
                         href={`/studio?trace=${m.trace.id}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-[#2F54EB] hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-[#2F54EB] hover:underline shrink-0"
                       >
                         Inspect {m.trace.id}
-                        <ArrowUpRight className="h-3 w-3" />
+                        <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                     </div>
 
-                    {m.trace.steps
-                      .filter((s) => s.type === 'tool_call' || s.type === 'tool_result')
-                      .map((s) => (
-                        <div
-                          key={s.id}
-                          className="flex items-start gap-2 font-code text-[11px] text-[#5C5A55]"
-                        >
-                          <Wrench className="h-3 w-3 mt-0.5 shrink-0 text-[#2F54EB]" />
-                          <span className="break-all">
-                            <strong>{s.title}:</strong> {s.content}
-                          </span>
-                        </div>
-                      ))}
+                    {m.trace.steps.some((s) => s.type === 'tool_result') && (
+                      <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F3F1EC]">
+                        {m.trace.steps
+                          .filter((s) => s.type === 'tool_result')
+                          .map((s) => (
+                            <span
+                              key={s.id}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-code text-[11px] ${
+                                s.status === 'error'
+                                  ? 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FCA5A5]'
+                                  : 'bg-[#ECFDF5] text-[#15803D] border border-[#86EFAC]'
+                              }`}
+                            >
+                              <Wrench className="h-3 w-3" />
+                              {s.title}
+                            </span>
+                          ))}
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
+              </motion.div>
             ))}
 
             {sending && (
-              <div className="flex items-center gap-2 text-xs text-[#5C5A55]">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-[#E5E3DC] bg-white px-3.5 py-2 text-xs text-[#5C5A55]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2F54EB]" />
-                Running tools and auditing trace...
+                Calling tools and verifying outcome...
               </div>
             )}
             <div ref={bottomRef} />
           </div>
 
-          {/* Input */}
+          {/* Message Composer */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSend();
             }}
-            className="flex items-center gap-2 border-t border-[#E5E3DC] bg-white p-3"
+            className="flex items-center gap-2.5 border-t border-[#E5E3DC] bg-white p-3.5"
           >
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={`Message ${workspace?.company_name || 'ABC Store'} support (${agentVersion})...`}
-              className="flex-1 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#0A0A0A] focus:outline-none"
+              className="flex-1 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F54EB] px-5 py-2.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-[#2F54EB] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#2445CE] disabled:opacity-50 transition-colors"
             >
               <Send className="h-3.5 w-3.5" />
               Send
@@ -315,53 +344,59 @@ export default function LiveChatbotSandbox() {
           </form>
         </section>
 
-        {/* Live Store Database Sidebar */}
+        {/* Live Order Database Sidebar */}
         <aside className="lg:col-span-4 space-y-4">
-          <div className="rounded-2xl border border-[#E5E3DC] bg-[#FAF9F6] p-5 space-y-4">
+          <div className="rounded-2xl border border-[#E5E3DC] bg-white p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-display text-sm font-semibold">
+              <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#111111]">
                 <Database className="h-4 w-4 text-[#2F54EB]" />
                 Live Order Database
               </div>
               <button
+                type="button"
                 onClick={handleResetDb}
-                className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#E5E3DC] px-2.5 py-1 text-xs font-medium text-[#5C5A55] hover:text-[#111111]"
+                className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#5C5A55] hover:text-[#111111]"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
               </button>
             </div>
             <p className="text-xs text-[#5C5A55]">
-              Actual database state checked by AgentScope to verify tool outcomes.
+              Real database records checked by AgentScope after each reply to prove or disprove claims.
             </p>
 
             <div className="space-y-2.5">
-              {Object.values(orders).map((ord) => (
-                <div
-                  key={String(ord.order_id)}
-                  className="rounded-xl border border-[#E5E3DC] bg-white p-3.5 text-xs space-y-1 shadow-xs"
-                >
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>
-                      Order #{String(ord.order_id)} · {String(ord.item)}
-                    </span>
-                    <span className="rounded-full bg-[#F3F1EC] px-2 py-0.5 text-[10px] text-[#5C5A55]">
-                      {String(ord.status)}
-                    </span>
-                  </div>
-                  <div className="text-[#5C5A55]">
-                    {String(ord.customer)} · {String(ord.days_since_purchase)}d ago
-                  </div>
-                  <div className="text-[#5C5A55] truncate">
-                    {String(ord.address)}
-                  </div>
-                  {Boolean(ord.simulate_timeout) && (
-                    <div className="text-[11px] font-medium text-[#B91C1C]">
-                      Address service simulates 504 timeout
+              {Object.values(orders).map((ord) => {
+                const statusStr = String(ord.status);
+                const statusBadge =
+                  statusStr === 'REFUNDED' || statusStr === 'REPLACEMENT_CREATED'
+                    ? 'bg-[#ECFDF5] text-[#15803D] border-[#86EFAC]'
+                    : statusStr === 'PENDING'
+                      ? 'bg-[#FFFBEB] text-[#B45309] border-[#FCD34D]'
+                      : 'bg-[#F3F1EC] text-[#5C5A55] border-[#E5E3DC]';
+
+                return (
+                  <div
+                    key={String(ord.order_id)}
+                    className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3.5 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold text-[#111111]">
+                      <span>
+                        #{String(ord.order_id)} · {String(ord.item)}
+                      </span>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusBadge}`}>
+                        {statusStr}
+                      </span>
                     </div>
-                  )}
-                </div>
-              ))}
+                    <div className="text-[#5C5A55]">
+                      {String(ord.customer)} · {String(ord.days_since_purchase)} days ago
+                    </div>
+                    <div className="font-code text-[11px] text-[#5C5A55] truncate">
+                      {String(ord.address)}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </aside>

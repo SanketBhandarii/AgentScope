@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Component, useSyncExternalStore } from 'react';
+import React, { Component, useEffect, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 
@@ -68,8 +68,15 @@ export function TinctureSloshButton({
     getWebgl2Snapshot,
     () => false
   );
+  const [canvasVisible, setCanvasVisible] = useState(false);
 
-  // Match the exact original compact button palette (warm oat, action blue, dark ink)
+  useEffect(() => {
+    if (!webgl2Ready) return;
+    // Let WebGL2 draw its first frame behind opacity-0 so frame-0 never flashes black
+    const t = setTimeout(() => setCanvasVisible(true), 160);
+    return () => clearTimeout(t);
+  }, [webgl2Ready]);
+
   const colors =
     variant === 'light'
       ? {
@@ -91,8 +98,6 @@ export function TinctureSloshButton({
 
   const textColor = variant === 'light' ? '#171717' : '#FFFFFF';
 
-  // Convert desired CSS pixel pill dimensions (36px tall, 9px rounded-lg corners, 13px text)
-  // into OriginKit's 800px virtual reference space so buttons never look bloated.
   const scale = Math.min(height, width / 1.5) / 800 || 0.055;
   const targetPillHeightPx = Math.max(32, height - 8);
   const targetPillWidthPx = Math.max(76, width - 8);
@@ -120,7 +125,7 @@ export function TinctureSloshButton({
       type="button"
       onClick={handleClick}
       style={{ width: targetPillWidthPx, height: targetPillHeightPx }}
-      className={`cursor-pointer inline-flex items-center justify-center rounded-[9px] text-[13px] font-medium transition-colors ${
+      className={`cursor-pointer inline-flex items-center justify-center rounded-[9px] text-[13.5px] font-semibold transition-colors ${
         variant === 'light'
           ? 'bg-[#F0EEEB] text-[#171717] hover:bg-[#E5E3DC]'
           : variant === 'dark'
@@ -132,36 +137,38 @@ export function TinctureSloshButton({
     </button>
   );
 
-  if (!webgl2Ready) {
-    return (
-      <div style={{ width, height }} className="inline-flex items-center justify-center shrink-0">
-        {fallbackButton}
-      </div>
-    );
-  }
-
   return (
     <div
       style={{ width, height }}
-      className="inline-flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
+      className="relative inline-flex items-center justify-center shrink-0 overflow-hidden cursor-pointer"
     >
-      <SloshErrorBoundary fallback={fallbackButton}>
-        <OriginTinctureSlosh
-          label={label}
-          background={background}
-          textColor={textColor}
-          buttonWidth={buttonWidth}
-          buttonHeight={buttonHeight}
-          radius={radius}
-          fade={2.5}
-          font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 600, fontSize }}
-          colors={colors}
-          reflection={{ intensity: 0, distance: 0, blur: 10 }}
-          advanced={{ vignette: 0, gloss: 85, refraction: 90, detail: 60 }}
-          onClick={handleClick}
-          style={{ width: '100%', height: '100%' }}
-        />
-      </SloshErrorBoundary>
+      <div className="relative z-0">{fallbackButton}</div>
+
+      {webgl2Ready && (
+        <div
+          className={`absolute inset-0 z-10 transition-opacity duration-300 ${
+            canvasVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <SloshErrorBoundary fallback={fallbackButton}>
+            <OriginTinctureSlosh
+              label={label}
+              background={background}
+              textColor={textColor}
+              buttonWidth={buttonWidth}
+              buttonHeight={buttonHeight}
+              radius={radius}
+              fade={2.5}
+              font={{ fontFamily: 'Plus Jakarta Sans', fontWeight: 600, fontSize }}
+              colors={colors}
+              reflection={{ intensity: 0, distance: 0, blur: 10 }}
+              advanced={{ vignette: 0, gloss: 85, refraction: 90, detail: 60 }}
+              onClick={handleClick}
+              style={{ width: '100%', height: '100%' }}
+            />
+          </SloshErrorBoundary>
+        </div>
+      )}
     </div>
   );
 }

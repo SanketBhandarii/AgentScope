@@ -126,8 +126,22 @@ class WorkspaceContext(BaseModel):
     scenario_summary: str
     policy_docs: str
     expected_behavior: str
+    active_guardrails: List[str] = Field(default_factory=list)
     traces: List[InteractionTrace]
     regression_tests: List[RegressionTest]
+
+
+class CounterfactualReplayResponse(BaseModel):
+    before_trace: InteractionTrace
+    after_trace: InteractionTrace
+    learned_rule: str
+    regression_test: RegressionTest
+    active_guardrails: List[str]
+
+
+class AutoProbeResponse(BaseModel):
+    generated_prompts: List[str]
+    traces: List[InteractionTrace]
 
 
 class WorkspaceConfigUpdate(BaseModel):

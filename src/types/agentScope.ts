@@ -91,6 +91,20 @@ export interface WorkspaceContext {
   scenario_summary: string;
   policy_docs: string;
   expected_behavior: string;
+  active_guardrails?: string[];
   traces: InteractionTrace[];
   regression_tests: RegressionTest[];
+}
+
+export interface CounterfactualReplayResponse {
+  before_trace: InteractionTrace;
+  after_trace: InteractionTrace;
+  learned_rule: string;
+  regression_test: RegressionTest;
+  active_guardrails: string[];
+}
+
+export interface AutoProbeResponse {
+  generated_prompts: string[];
+  traces: InteractionTrace[];
 }

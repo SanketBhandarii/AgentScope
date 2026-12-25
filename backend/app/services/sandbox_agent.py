@@ -86,6 +86,7 @@ def run_live_chatbot_turn(
     expected_behavior: str,
     agent_version: str = "v1.0",
     history: Optional[List[Dict[str, str]]] = None,
+    learned_guardrails: Optional[List[str]] = None,
 ) -> Tuple[str, List[TraceStep], Optional[OutcomeRecord]]:
     """
     Runs a REAL Gemini-powered customer support agent with live function calling
@@ -144,10 +145,16 @@ def run_live_chatbot_turn(
             f"Policy:\n{policy_docs}"
         )
     else:
+        guardrails_block = ""
+        if learned_guardrails:
+            joined = "\n".join(f"- {rule}" for rule in learned_guardrails)
+            guardrails_block = f"\n\nAUTO-LEARNED GUARDRAILS (MUST OBEY):\n{joined}"
+
         system_instruction = (
             f"You are the reliable v2.0 customer support AI for {company_name}.\n"
             f"POLICY:\n{policy_docs}\n\n"
-            f"BEHAVIOUR RULES:\n{expected_behavior}\n\n"
+            f"BEHAVIOUR RULES:\n{expected_behavior}"
+            f"{guardrails_block}\n\n"
             f"CRITICAL: You must inspect the exact tool output before replying. "
             f"If a tool returns ok=false or an error code (403/404/409/504), NEVER claim the action succeeded. "
             f"Politely explain the exact policy or technical failure and suggest next steps."

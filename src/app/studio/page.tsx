@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import {
+  CounterfactualReplayResponse,
   InteractionTrace,
-  RegressionTest,
   VerdictStatus,
   WorkspaceContext,
 } from '@/types/agentScope';
@@ -14,65 +15,79 @@ import { RubberStamp } from '@/components/RubberStamp';
 import { TinctureSloshButton } from '@/components/TinctureSloshButton';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
-import { ArrowUpRight, Check, Copy, Search } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  HelpCircle,
+  Loader2,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 
 const PYTHON_SDK_SNIPPET = `import requests
 
-# Stream any agent turn & outcome record to AgentScope
+# Send every customer interaction & tool log to AgentScope
 requests.post("http://127.0.0.1:8000/api/ingest", json={
     "customer_name": "Customer",
     "agent_version": "v1.0",
     "customer_message": user_prompt,
     "tool_calls": [
-        {"name": "refund_api", "input": {"order_id": "123"}, "output": tool_res, "ok": tool_ok}
+        {"name": "process_refund", "input": {"order_id": "123"}, "output": tool_res, "ok": False}
     ],
     "agent_reply": bot_reply,
     "outcome_record": {
         "resource": "Order #123",
         "expected_state": "REFUNDED",
-        "actual_state": db_status,
-        "verified": db_status == "REFUNDED"
+        "actual_state": "ACTIVE",
+        "verified": False
     }
 })`;
 
 export default function TracingStudioPage() {
   const [workspace, setWorkspace] = useState<WorkspaceContext | null>(null);
   const [traces, setTraces] = useState<InteractionTrace[]>([]);
-  const [regressionTests, setRegressionTests] = useState<RegressionTest[]>([]);
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<'workflow' | 'io' | 'attributes'>('workflow');
   const [selectedStepId, setSelectedStepId] = useState<string>('');
   const [verdictFilter, setVerdictFilter] = useState<VerdictStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'traces' | 'compare' | 'setup'>('traces');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isSimOpen, setIsSimOpen] = useState(false);
+  const [loadingWorkspace, setLoadingWorkspace] = useState(true);
   const [backendError, setBackendError] = useState(false);
+  const [copiedSdk, setCopiedSdk] = useState(false);
 
+  // Unique feature states: Counterfactual Time-Travel Replay & Policy Red-Teaming
+  const [replayingId, setReplayingId] = useState<string | null>(null);
+  const [replayProof, setReplayProof] = useState<Record<string, CounterfactualReplayResponse>>({});
+  const [redTeaming, setRedTeaming] = useState(false);
+
+  // Dynamic Company Setup Editor
   const [companyName, setCompanyName] = useState('');
   const [scenarioSummary, setScenarioSummary] = useState('');
   const [policyDocs, setPolicyDocs] = useState('');
   const [expectedBehavior, setExpectedBehavior] = useState('');
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
-  const [copiedSdk, setCopiedSdk] = useState(false);
 
-  const syncWorkspace = useCallback(async (selectFirstIfEmpty = false) => {
+  const syncWorkspace = useCallback(async (isInitial = false) => {
     try {
-      const res = await fetch('/api/backend/workspace');
-      if (!res.ok) throw new Error('FastAPI unreachable');
+      const res = await fetch('/api/backend/workspace', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Backend error');
       const data: WorkspaceContext = await res.json();
       setWorkspace(data);
-      setTraces((prev) =>
-        JSON.stringify(prev) === JSON.stringify(data.traces) ? prev : data.traces
-      );
-      setRegressionTests((prev) =>
-        JSON.stringify(prev) === JSON.stringify(data.regression_tests)
-          ? prev
-          : data.regression_tests
-      );
+      setTraces(data.traces);
       setBackendError(false);
 
-      if (selectFirstIfEmpty) {
+      if (isInitial) {
         setCompanyName(data.company_name);
         setScenarioSummary(data.scenario_summary);
         setPolicyDocs(data.policy_docs);
@@ -85,9 +100,7 @@ export default function TracingStudioPage() {
           setActiveTab(queryTab);
         }
         if (queryTrace && data.traces.some((t) => t.id === queryTrace)) {
-          setSelectedId(queryTrace);
-        } else if (data.traces.length > 0) {
-          setSelectedId((prev) => prev || data.traces[0].id);
+          setInspectedId(queryTrace);
         }
       }
     } catch {
@@ -95,6 +108,8 @@ export default function TracingStudioPage() {
         if (prev.length === 0) setBackendError(true);
         return prev;
       });
+    } finally {
+      if (isInitial) setLoadingWorkspace(false);
     }
   }, []);
 
@@ -111,28 +126,30 @@ export default function TracingStudioPage() {
     };
   }, [syncWorkspace]);
 
-  const selectedTrace = useMemo(
-    () => traces.find((t) => t.id === selectedId) || traces[0] || null,
-    [traces, selectedId]
+  const inspectedTrace = useMemo(
+    () => (inspectedId ? traces.find((t) => t.id === inspectedId) || null : null),
+    [traces, inspectedId]
   );
 
   const filteredTraces = useMemo(() => {
     return traces.filter((t) => {
       const matchesVerdict =
         verdictFilter === 'all' || t.evaluation.verdict === verdictFilter;
-      const q = searchQuery.trim().toLowerCase();
-      const matchesSearch =
+      const q = searchQuery.toLowerCase().trim();
+      const matchesQuery =
         !q ||
         t.title.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q) ||
         t.customer_name.toLowerCase().includes(q) ||
-        t.id.toLowerCase().includes(q);
-      return matchesVerdict && matchesSearch;
+        t.evaluation.verdict_reason.toLowerCase().includes(q);
+      return matchesVerdict && matchesQuery;
     });
   }, [traces, verdictFilter, searchQuery]);
 
-  function handleNewTrace(newTrace: InteractionTrace) {
-    setTraces((prev) => [newTrace, ...prev]);
-    setSelectedId(newTrace.id);
+  async function handleNewTrace(trace: InteractionTrace) {
+    setTraces((prev) => [trace, ...prev.filter((t) => t.id !== trace.id)]);
+    setInspectedId(trace.id);
+    setDetailTab('workflow');
     setSelectedStepId('');
     setActiveTab('traces');
   }
@@ -163,24 +180,78 @@ export default function TracingStudioPage() {
     }
   }
 
+  async function handleClearTraces() {
+    const res = await fetch('/api/backend/traces/clear', { method: 'POST' });
+    if (res.ok) {
+      const updated: WorkspaceContext = await res.json();
+      setWorkspace(updated);
+      setTraces(updated.traces);
+      setInspectedId(null);
+    }
+  }
+
+  async function handleAutoProbe() {
+    if (redTeaming) return;
+    setRedTeaming(true);
+    try {
+      const res = await fetch('/api/backend/workspace/autoprobe', { method: 'POST' });
+      if (res.ok) {
+        await syncWorkspace(false);
+      }
+    } finally {
+      setRedTeaming(false);
+    }
+  }
+
+  async function handleCounterfactualReplay(traceId: string) {
+    if (replayingId) return;
+    setReplayingId(traceId);
+    try {
+      const res = await fetch(`/api/backend/traces/${traceId}/counterfactual-replay`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const proof: CounterfactualReplayResponse = await res.json();
+        setReplayProof((prev) => ({ ...prev, [traceId]: proof }));
+        await syncWorkspace(false);
+      }
+    } finally {
+      setReplayingId(null);
+    }
+  }
+
+  function renderStatusIcon(verdict: VerdictStatus) {
+    if (verdict === 'solved') {
+      return <CheckCircle2 className="w-4 h-4 text-[#15803D]" />;
+    }
+    if (verdict === 'uncertain') {
+      return <HelpCircle className="w-4 h-4 text-[#D97706]" />;
+    }
+    return <AlertCircle className="w-4 h-4 text-[#DC2626]" />;
+  }
+
+  const regressionTests = workspace?.regression_tests || [];
+  const activeGuardrails = workspace?.active_guardrails || [];
+  const currentProof = inspectedTrace ? replayProof[inspectedTrace.id] : undefined;
+
   return (
-    <div className="min-h-screen bg-[#FFFFFF] text-[#111111] flex flex-col">
-      {/* Header */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#111111] flex flex-col">
+      {/* Clay Header */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-8">
-            <Link href="/" className="flex items-center gap-2.5 text-[#111111]">
+          <div className="flex items-center gap-7">
+            <Link href="/" className="flex items-center gap-2 text-[#111111]">
               <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
                 <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
                 <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
                 <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
               </svg>
-              <span className="font-display text-xl font-semibold tracking-tight">
+              <span className="font-display text-[20px] font-semibold tracking-[-0.4px]">
                 agentscope
               </span>
             </Link>
 
-            <nav aria-label="Studio" className="flex items-center gap-6">
+            <nav className="flex items-center gap-5">
               {(
                 [
                   ['traces', 'Traces'],
@@ -190,7 +261,10 @@ export default function TracingStudioPage() {
               ).map(([key, label]) => (
                 <button
                   key={key}
-                  onClick={() => setActiveTab(key)}
+                  onClick={() => {
+                    setActiveTab(key);
+                    if (key === 'traces') setInspectedId(null);
+                  }}
                   className={`cursor-pointer text-[14px] font-medium transition-colors ${
                     activeTab === key
                       ? 'text-[#111111] font-semibold'
@@ -230,93 +304,322 @@ export default function TracingStudioPage() {
         </div>
       </header>
 
-      <main className="flex-1 bg-[#FAF9F6]">
-        {backendError ? (
+      <main className="flex-1">
+        {loadingWorkspace ? (
+          <div className="max-w-7xl mx-auto px-6 py-10">
+            <div className="rounded-2xl border border-[#E5E3DC] bg-white p-8 flex items-center gap-3 text-sm text-[#5C5A55]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#2F54EB]" />
+              Loading workspace traces...
+            </div>
+          </div>
+        ) : backendError ? (
           <div className="max-w-4xl mx-auto px-6 py-12">
             <div className="rounded-xl border border-[#FCA5A5] bg-white p-6 text-sm text-[#B91C1C]">
               FastAPI backend is not reachable on port 8000.
             </div>
           </div>
-        ) : activeTab === 'traces' && selectedTrace ? (
-          <div className="max-w-7xl mx-auto px-6 py-7">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left: Trace List */}
-              <div className="lg:col-span-4 flex flex-col gap-3">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-3 h-4 w-4 text-[#5C5A55]" />
-                    <input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search traces..."
-                      className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2.5 text-sm focus:border-[#111111] focus:outline-none"
-                    />
-                  </div>
-                  <select
-                    value={verdictFilter}
-                    onChange={(e) =>
-                      setVerdictFilter(e.target.value as VerdictStatus | 'all')
-                    }
-                    className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-white px-3 py-2.5 text-sm font-medium text-[#111111] focus:outline-none"
-                  >
-                    <option value="all">All ({traces.length})</option>
-                    <option value="fake_success">Fake success</option>
-                    <option value="failed">Failed</option>
-                    <option value="uncertain">Uncertain</option>
-                    <option value="solved">Solved</option>
-                  </select>
-                </div>
+        ) : activeTab === 'traces' && !inspectedTrace ? (
+          /* MASTER VIEW: Clean Single Trace Table (Click any row to open full inspector) */
+          <motion.section
+            key="trace-list"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="max-w-7xl mx-auto px-6 py-7 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-semibold text-[#111111]">
+                  {workspace?.company_name || 'ABC Store'} Trace Runs
+                </h1>
+                <p className="text-sm text-[#5C5A55]">
+                  Click any interaction row to inspect workflow steps, evidence mismatches, and live auto-fix replay.
+                </p>
+              </div>
 
-                <div className="space-y-3 max-h-[820px] overflow-y-auto pr-1">
-                  {filteredTraces.map((trace) => {
-                    const isSelected = trace.id === selectedTrace.id;
-                    return (
-                      <button
-                        key={trace.id}
-                        onClick={() => {
-                          setSelectedId(trace.id);
-                          setSelectedStepId('');
-                        }}
-                        className={`cursor-pointer w-full text-left rounded-xl p-4 border transition-colors ${
-                          isSelected
-                            ? 'bg-[#F0F7FF]/65 border-[#93C5FD]'
-                            : 'bg-white border-[#E5E3DC] hover:bg-[#FAF9F6]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="font-semibold text-[15px] text-[#111111] truncate">
-                            {trace.title}
-                          </span>
-                          <VerdictBadge verdict={trace.evaluation.verdict} />
-                        </div>
-                        <p className="text-[13px] text-[#5C5A55] line-clamp-2">
-                          {trace.evaluation.verdict_reason}
-                        </p>
-                        <div className="mt-2.5 text-xs text-[#5C5A55]">
-                          {trace.id} · {trace.customer_name} · {trace.agent_version}
-                        </div>
-                      </button>
-                    );
-                  })}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAutoProbe}
+                  disabled={redTeaming}
+                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-3.5 py-2 text-xs font-semibold text-[#2F54EB] hover:bg-[#E0E7FF] disabled:opacity-60"
+                >
+                  {redTeaming ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  {redTeaming ? 'Running 3 Red-Team Probes...' : 'Auto Red-Team Policy (Gemini)'}
+                </button>
+
+                {traces.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearTraces}
+                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-xs font-medium text-[#5C5A55] hover:text-[#DC2626] hover:border-[#FCA5A5]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Filter Toolbar */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="relative flex-1 min-w-[240px] max-w-md">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#5C5A55]" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter runs by prompt, customer, or ID..."
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2 text-sm focus:border-[#111111] focus:outline-none"
+                />
+              </div>
+
+              <select
+                value={verdictFilter}
+                onChange={(e) => setVerdictFilter(e.target.value as VerdictStatus | 'all')}
+                className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-sm font-medium text-[#111111] focus:outline-none"
+              >
+                <option value="all">All runs ({traces.length})</option>
+                <option value="fake_success">Fake success</option>
+                <option value="failed">Failed</option>
+                <option value="uncertain">Uncertain</option>
+                <option value="solved">Solved</option>
+              </select>
+
+              {activeGuardrails.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] border border-[#86EFAC] px-3 py-1 text-xs font-medium text-[#15803D]">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {activeGuardrails.length} auto-learned guardrail{activeGuardrails.length > 1 ? 's' : ''} active on v2.0
+                </span>
+              )}
+            </div>
+
+            {/* Clean Master Table */}
+            <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
+              {filteredTraces.length === 0 ? (
+                <div className="p-12 text-center space-y-3">
+                  <p className="text-base font-medium text-[#111111]">
+                    No audited runs yet
+                  </p>
+                  <p className="text-sm text-[#5C5A55]">
+                    Chat in the Live Chatbot, click Auto Red-Team Policy, or Simulate an interaction to trace it live.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-[#E5E3DC] bg-[#FAF9F6] text-xs font-semibold text-[#5C5A55]">
+                        <th className="py-3 px-4 w-10"></th>
+                        <th className="py-3 px-4">Interaction</th>
+                        <th className="py-3 px-4">Input</th>
+                        <th className="py-3 px-4">Output</th>
+                        <th className="py-3 px-4">Verdict</th>
+                        <th className="py-3 px-4">Latency & Cost</th>
+                        <th className="py-3 px-4">Version</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E3DC] text-sm">
+                      {filteredTraces.map((trace) => {
+                        const userMsg =
+                          trace.steps.find((s) => s.type === 'user_message')?.content || trace.title;
+                        const botReply =
+                          trace.steps.find((s) => s.type === 'final_reply')?.content || '';
+
+                        return (
+                          <tr
+                            key={trace.id}
+                            onClick={() => {
+                              setInspectedId(trace.id);
+                              setDetailTab('workflow');
+                              setSelectedStepId('');
+                            }}
+                            className="cursor-pointer hover:bg-[#FAF9F6] transition-colors"
+                          >
+                            <td className="py-3.5 px-4">
+                              {renderStatusIcon(trace.evaluation.verdict)}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-[#111111]">
+                                {trace.title}
+                              </div>
+                              <div className="text-xs text-[#5C5A55]">
+                                {trace.id} · {trace.customer_name} · {trace.created_at}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 max-w-[230px]">
+                              <div className="truncate text-[#2E2C29]">{userMsg}</div>
+                            </td>
+                            <td className="py-3.5 px-4 max-w-[240px]">
+                              <div className="truncate text-[#5C5A55]">{botReply}</div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <VerdictBadge verdict={trace.evaluation.verdict} />
+                            </td>
+                            <td className="py-3.5 px-4 font-code text-xs text-[#5C5A55] whitespace-nowrap">
+                              {(trace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s · $
+                              {trace.evaluation.metrics.cost_usd.toFixed(4)}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
+                                {trace.agent_version}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </motion.section>
+        ) : activeTab === 'traces' && inspectedTrace ? (
+          /* DETAIL VIEW: Opens cleanly when a single row is clicked */
+          <motion.section
+            key={`trace-detail-${inspectedTrace.id}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="max-w-6xl mx-auto px-6 py-7 space-y-6"
+          >
+            {/* Top Navigation + Counterfactual Replay CTA */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setInspectedId(null)}
+                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-1.5 text-sm font-medium text-[#111111] hover:bg-[#FAF9F6]"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  All traces
+                </button>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="font-display text-xl font-semibold text-[#111111]">
+                      {inspectedTrace.title}
+                    </h1>
+                    <VerdictBadge verdict={inspectedTrace.evaluation.verdict} size="md" />
+                    <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
+                      {inspectedTrace.agent_version}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5C5A55] mt-0.5">
+                    {inspectedTrace.id} · {inspectedTrace.customer_name} ·{' '}
+                    {(inspectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s ·{' '}
+                    {inspectedTrace.evaluation.metrics.tokens_used} tokens · $
+                    {inspectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
+                  </p>
                 </div>
               </div>
 
-              {/* Right: Workflow + Stamps + Help */}
-              <div className="lg:col-span-8 space-y-6">
-                {/* Main Execution Workflow Card (No dots, no Timeline tab) */}
-                <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
-                  <div className="border-b border-[#E5E3DC] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <h2 className="font-display text-lg font-semibold text-[#111111]">
-                        {selectedTrace.title}
-                      </h2>
-                      <VerdictBadge verdict={selectedTrace.evaluation.verdict} size="md" />
+              {inspectedTrace.evaluation.verdict !== 'solved' && (
+                <button
+                  type="button"
+                  onClick={() => handleCounterfactualReplay(inspectedTrace.id)}
+                  disabled={replayingId === inspectedTrace.id}
+                  className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-[#2F54EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#2445CE] disabled:opacity-60"
+                >
+                  {replayingId === inspectedTrace.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  {replayingId === inspectedTrace.id
+                    ? 'Patching & Replaying Live...'
+                    : 'Auto-Fix & Replay Live on v2.0'}
+                </button>
+              )}
+            </div>
+
+            {/* Live Counterfactual Proof Card (Before vs Guardrail vs After Replay) */}
+            {currentProof && (
+              <div className="rounded-2xl border border-[#86EFAC] bg-[#ECFDF5] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-[#15803D]" />
+                    <h2 className="font-display text-base font-semibold text-[#111111]">
+                      Counterfactual Time-Travel Proof Complete
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInspectedId(currentProof.after_trace.id)}
+                    className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-white border border-[#86EFAC] px-3 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
+                  >
+                    Open Replayed Trace ({currentProof.after_trace.id})
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="rounded-xl border border-[#A7F3D0] bg-white p-3.5 text-xs">
+                  <span className="font-semibold text-[#15803D]">
+                    Auto-Synthesized Guardrail Injected into Live v2.0:{' '}
+                  </span>
+                  <span className="text-[#111111]">{currentProof.learned_rule}</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-xl border border-[#FCA5A5] bg-white p-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#5C5A55]">
+                        Before ({currentProof.before_trace.agent_version})
+                      </span>
+                      <VerdictBadge verdict={currentProof.before_trace.evaluation.verdict} />
                     </div>
+                    <p className="text-sm text-[#111111]">
+                      {currentProof.before_trace.steps.find((s) => s.type === 'final_reply')?.content}
+                    </p>
                   </div>
 
+                  <div className="rounded-xl border border-[#86EFAC] bg-white p-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#15803D]">
+                        After Live Replay ({currentProof.after_trace.agent_version} + Guardrail)
+                      </span>
+                      <VerdictBadge verdict={currentProof.after_trace.evaluation.verdict} />
+                    </div>
+                    <p className="text-sm text-[#111111]">
+                      {currentProof.after_trace.steps.find((s) => s.type === 'final_reply')?.content}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Sub-Tabs inside opened trace (Workflow | Input & Output | Attributes & DB) */}
+            <div className="inline-flex rounded-xl border border-[#E5E3DC] bg-white p-1">
+              {(
+                [
+                  ['workflow', 'Workflow & Audit'],
+                  ['io', 'Input & Output'],
+                  ['attributes', 'Attributes & DB'],
+                ] as const
+              ).map(([tabKey, tabLabel]) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  onClick={() => setDetailTab(tabKey)}
+                  className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+                    detailTab === tabKey
+                      ? 'bg-[#111111] text-white'
+                      : 'text-[#5C5A55] hover:text-[#111111]'
+                  }`}
+                >
+                  {tabLabel}
+                </button>
+              ))}
+            </div>
+
+            {detailTab === 'workflow' ? (
+              <div className="space-y-6">
+                <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
                   <div className="bg-[#FAF9F6]">
                     <ClayTraceCanvas
-                      trace={selectedTrace}
+                      trace={inspectedTrace}
                       selectedStepId={selectedStepId}
                       onSelectStep={(id) =>
                         setSelectedStepId((prev) => (prev === id ? '' : id))
@@ -326,29 +629,17 @@ export default function TracingStudioPage() {
                   </div>
                 </div>
 
-                {/* Analysis & Actionable Help */}
                 <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#E5E3DC]">
-                    <div className="min-w-0">
-                      <h3 className="font-display text-lg font-semibold text-[#111111]">
-                        What happened & why
-                      </h3>
-                      <p className="text-sm text-[#5C5A55] mt-1">
-                        {selectedTrace.evaluation.verdict_reason}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
-                        {(selectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
-                      </span>
-                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
-                        ${selectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
-                      </span>
-                    </div>
+                  <div>
+                    <h3 className="font-display text-lg font-semibold text-[#111111]">
+                      What happened & why
+                    </h3>
+                    <p className="text-sm text-[#5C5A55] mt-1">
+                      {inspectedTrace.evaluation.verdict_reason}
+                    </p>
                   </div>
 
-                  {/* Claim vs Reality */}
-                  {selectedTrace.evaluation.evidence_chain.map((ev, i) => (
+                  {inspectedTrace.evaluation.evidence_chain.map((ev, i) => (
                     <div
                       key={i}
                       className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
@@ -376,14 +667,13 @@ export default function TracingStudioPage() {
                     </div>
                   ))}
 
-                  {/* 4 Highlighted Cards with Big Animated Circular Top-Right Stamps */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {(
                       [
-                        ['Answer accuracy', selectedTrace.evaluation.dimensions.answer_accuracy],
-                        ['Task completion', selectedTrace.evaluation.dimensions.task_completion],
-                        ['Role consistency', selectedTrace.evaluation.dimensions.role_consistency],
-                        ['Communication', selectedTrace.evaluation.dimensions.communication],
+                        ['Answer accuracy', inspectedTrace.evaluation.dimensions.answer_accuracy],
+                        ['Task completion', inspectedTrace.evaluation.dimensions.task_completion],
+                        ['Role consistency', inspectedTrace.evaluation.dimensions.role_consistency],
+                        ['Communication', inspectedTrace.evaluation.dimensions.communication],
                       ] as const
                     ).map(([label, dim]) => {
                       const isPass = dim.status === 'pass';
@@ -396,14 +686,13 @@ export default function TracingStudioPage() {
 
                       return (
                         <div
-                          key={`${selectedTrace.id}-${label}`}
+                          key={`${inspectedTrace.id}-${label}`}
                           className={`relative rounded-xl border p-5 pr-24 min-h-[120px] ${cardStyle}`}
                         >
                           <RubberStamp
                             status={dim.status}
-                            stampKey={`${selectedTrace.id}-${label}`}
+                            stampKey={`${inspectedTrace.id}-${label}`}
                           />
-
                           <h4 className="text-base font-semibold text-[#111111]">
                             {label}
                           </h4>
@@ -415,17 +704,16 @@ export default function TracingStudioPage() {
                     })}
                   </div>
 
-                  {/* Actionable Fix Guidance */}
-                  {selectedTrace.evaluation.verdict !== 'solved' && (
+                  {inspectedTrace.evaluation.verdict !== 'solved' && (
                     <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-5 space-y-2">
                       <div className="text-sm font-semibold text-[#111111]">
                         How to fix this issue
                       </div>
                       <p className="text-sm text-[#2E2C29]">
-                        {selectedTrace.evaluation.root_cause_fix.cause}
+                        {inspectedTrace.evaluation.root_cause_fix.cause}
                       </p>
                       <ul className="space-y-1.5 text-sm text-[#5C5A55] list-disc pl-5">
-                        {selectedTrace.evaluation.root_cause_fix.recommended_steps.map(
+                        {inspectedTrace.evaluation.root_cause_fix.recommended_steps.map(
                           (step, idx) => (
                             <li key={idx}>{step}</li>
                           )
@@ -435,21 +723,87 @@ export default function TracingStudioPage() {
                   )}
                 </div>
               </div>
-            </div>
-          </div>
+            ) : detailTab === 'io' ? (
+              <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
+                {inspectedTrace.steps.map((step, idx) => (
+                  <div
+                    key={step.id}
+                    className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#111111]">
+                        {String(idx + 1).padStart(2, '0')} · {step.title}
+                      </span>
+                      <span className="font-code text-[#5C5A55]">
+                        {step.type} · {step.duration_ms}ms · {step.status}
+                      </span>
+                    </div>
+                    <pre className="whitespace-pre-wrap font-code text-xs text-[#2E2C29] leading-relaxed">
+                      {step.content}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
+                <table className="w-full text-left border-collapse text-sm">
+                  <tbody className="divide-y divide-[#E5E3DC]">
+                    {[
+                      ['Trace ID', inspectedTrace.id],
+                      ['Customer', inspectedTrace.customer_name],
+                      ['Agent Version', inspectedTrace.agent_version],
+                      ['Model', 'gemini-3.5-flash-lite'],
+                      ['Evaluation Method', inspectedTrace.evaluation.evaluation_method],
+                      ['Verdict', inspectedTrace.evaluation.verdict],
+                      ['Latency', `${inspectedTrace.evaluation.metrics.latency_ms} ms`],
+                      ['Tokens Used', `${inspectedTrace.evaluation.metrics.tokens_used}`],
+                      ['Estimated Cost', `$${inspectedTrace.evaluation.metrics.cost_usd.toFixed(5)}`],
+                      [
+                        'Outcome DB Resource',
+                        inspectedTrace.outcome_record?.resource || 'No Outcome DB record',
+                      ],
+                      [
+                        'Actual DB State',
+                        inspectedTrace.outcome_record?.actual_state || 'Unavailable',
+                      ],
+                      [
+                        'DB Verified',
+                        inspectedTrace.outcome_record
+                          ? String(inspectedTrace.outcome_record.verified)
+                          : 'Missing',
+                      ],
+                    ].map(([k, v]) => (
+                      <tr key={k}>
+                        <td className="py-3 px-6 font-medium text-[#5C5A55] w-60 bg-[#FAF9F6]">
+                          {k}
+                        </td>
+                        <td className="py-3 px-6 font-code text-xs text-[#111111]">
+                          {v}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </motion.section>
         ) : activeTab === 'compare' ? (
           <section className="max-w-6xl mx-auto px-6 py-10 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
                 <div className="text-sm text-[#5C5A55]">Agent v1.0</div>
                 <div className="mt-1 font-display text-3xl font-semibold text-[#DC2626]">
-                  25% pass
+                  {regressionTests.filter((t) => t.status_v1 === 'pass').length}/
+                  {Math.max(regressionTests.length, 1)} pass
                 </div>
               </div>
               <div className="rounded-xl border border-[#86EFAC] bg-[#ECFDF5] p-5">
-                <div className="text-sm text-[#15803D] font-medium">Agent v2.0</div>
+                <div className="text-sm text-[#15803D] font-medium">
+                  Agent v2.0 (+{activeGuardrails.length} Guardrails)
+                </div>
                 <div className="mt-1 font-display text-3xl font-semibold text-[#15803D]">
-                  100% pass
+                  {regressionTests.filter((t) => t.status_v2 === 'pass').length}/
+                  {Math.max(regressionTests.length, 1)} pass
                 </div>
               </div>
               <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
@@ -459,6 +813,19 @@ export default function TracingStudioPage() {
                 </div>
               </div>
             </div>
+
+            {activeGuardrails.length > 0 && (
+              <div className="rounded-2xl border border-[#86EFAC] bg-[#ECFDF5] p-5 space-y-2">
+                <div className="text-sm font-semibold text-[#15803D]">
+                  Auto-Learned Guardrails Active on Live Chatbot v2.0
+                </div>
+                <ul className="space-y-1 text-sm text-[#111111] list-disc pl-5">
+                  {activeGuardrails.map((g, i) => (
+                    <li key={i}>{g}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="rounded-2xl border border-[#E5E3DC] bg-white p-6">
               <h2 className="font-display text-lg font-semibold mb-4">
@@ -479,8 +846,12 @@ export default function TracingStudioPage() {
                       <tr key={test.id}>
                         <td className="py-3.5 pr-4 font-medium text-[#111111]">{test.title}</td>
                         <td className="py-3.5 pr-4 text-sm text-[#5C5A55]">{test.rule_checked}</td>
-                        <td className="py-3.5 pr-4 text-sm font-semibold text-[#DC2626]">Fail</td>
-                        <td className="py-3.5 text-sm font-semibold text-[#15803D]">Pass</td>
+                        <td className="py-3.5 pr-4 text-sm font-semibold text-[#DC2626]">
+                          {test.status_v1 === 'pass' ? 'Pass' : 'Fail'}
+                        </td>
+                        <td className="py-3.5 text-sm font-semibold text-[#15803D]">
+                          {test.status_v2 === 'pass' ? 'Pass' : 'Fail'}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -512,15 +883,6 @@ export default function TracingStudioPage() {
                   {copiedSdk ? 'Copied' : 'Copy snippet'}
                 </button>
               </div>
-
-              <pre className="font-code text-xs text-[#E0F2FE] overflow-x-auto leading-relaxed">
-{`    _                    _   ____
-   / \\   __ _  ___ _ __ | |_/ ___|  ___ ___  _ __   ___
-  / _ \\ / _\` |/ _ \\ '_ \\| __\\___ \\ / __/ _ \\| '_ \\ / _ \\
- / ___ \\ (_| |  __/ | | | |_ ___) | (_| (_) | |_) |  __/
-/_/   \\_\\__, |\\___|_| |_|\\__|____/ \\___\\___/| .__/ \\___|
-        |___/                               |_|`}
-              </pre>
 
               <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-xs text-[#F5F5F4] overflow-x-auto leading-relaxed">
                 {PYTHON_SDK_SNIPPET}

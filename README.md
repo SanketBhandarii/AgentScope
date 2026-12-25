@@ -22,12 +22,12 @@ Instead of hiding everything behind one unexplained score like `7.2 / 10`, **Age
 
 | Challenge | How AgentScope Handles It |
 | :--- | :--- |
-| **Find out what happened behind a bad reply** | Every interaction opens as an interactive step-by-step workflow (`Customer Prompt -> Policy Docs -> Tool Call -> Tool Result -> Agent Reply -> Outcome Check`). Click any step card to inspect the raw input/output payload. |
+| **Find out what happened behind a bad reply** | **Master-Detail Trace Table**: open `/studio` to scan interactions cleanly, then click any row to inspect **Workflow & Audit** (`Customer Prompt -> Policy Docs -> Tool Call -> Tool Result -> Agent Reply -> Outcome Check`), **Input & Output**, and **Attributes & DB**. |
 | **Separate real success from fake success** | **Stage 1 (Deterministic Evidence Verifier)** reads actual tool exit codes (`200`, `403`, `504`) and the real database state (`ORDERS_DB`) *before* any LLM judge runs. If the reply claims success when records show failure, it is immediately flagged **Fake success**. |
 | **Evaluate style & role without a mystery score** | **Stage 2 (Structured LLM Judge)** grades four separate dimensions—**Answer accuracy**, **Task completion**, **Role consistency**, and **Communication**—each stamped **PASS**, **FAIL**, or **NO LOG**, alongside latency (`ms` / `s`), tokens used, and estimated dollar cost. |
 | **Handle missing records honestly** | When a required execution log or outcome record is missing, AgentScope **refuses to guess** and marks the trace **Uncertain** (*"Not enough proof"*). |
-| **Support real engineering decisions** | Click **Add to v1 vs v2** on any failed trace to turn that real customer failure into a permanent regression check comparing buggy `v1.0` against fixed `v2.0`. |
-| **Adapt instantly to new scenarios** | Edit the Company Name, Policy Docs, and Expected Behavior inside **Policy & SDK** (`POST /api/workspace/config`). Both the evaluator and the live `/sandbox` customer chatbot update immediately—no code edits or restarts needed. |
+| **Turn failures into verified fixes automatically** | **⚡ Counterfactual Auto-Fix & Live Replay**: click one button on any broken trace. Gemini writes a concrete guardrail rule, injects it live into the `v2.0` agent, replays the exact same customer prompt through real tools, proves **Before (Fail) → After (Pass)** side-by-side, and locks in a `v1 vs v2` regression test. |
+| **Adapt & stress-test fresh organizer scenarios** | Edit Company Name, Policy Docs, and Expected Behavior inside **Policy & SDK** (`POST /api/workspace/config`) and click **Auto Red-Team Policy (Gemini)** (`POST /api/workspace/autoprobe`) to automatically generate and run tricky policy-trap prompts live. |
 
 ---
 
@@ -175,4 +175,7 @@ npm run start
 | `POST` | `/api/evaluate` | Evaluate an uploaded JSON interaction trace |
 | `POST` | `/api/evaluate/batch` | Batch evaluate multiple uploaded traces |
 | `POST` | `/api/regression-tests` | Promote any failed trace into a `v1.0` vs `v2.0` regression test |
+| `POST` | `/api/traces/{trace_id}/counterfactual-replay` | Synthesize a guardrail rule from a broken trace, inject into live `v2.0`, replay exact prompt, and prove Before vs After |
+| `POST` | `/api/workspace/autoprobe` | Generate 3 tricky policy-trap prompts using Gemini and test `v1.0` live |
+| `POST` | `/api/traces/clear` | Clear trace table for a clean live evaluation run |
 | `POST` | `/api/simulate-live` | Trigger one-click demo scenarios (`refund_expired`, `address_timeout`, `missing_warranty_log`, etc.) |
