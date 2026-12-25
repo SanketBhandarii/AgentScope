@@ -170,7 +170,7 @@ export default function LiveChatbotSandbox() {
             </div>
 
             <a
-              href="/"
+              href="/studio"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEEB] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#E5E3DC]"
@@ -259,7 +259,7 @@ export default function LiveChatbotSandbox() {
                         <VerdictBadge verdict={m.trace.evaluation.verdict} />
                       </div>
                       <a
-                        href={`/?trace=${m.trace.id}`}
+                        href={`/studio?trace=${m.trace.id}`}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-[#2F54EB] hover:underline"
