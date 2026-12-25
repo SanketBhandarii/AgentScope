@@ -1,3 +1,7 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+from threading import RLock
 from typing import Dict, Any
 from app.models.schemas import OutcomeRecord
 
@@ -48,16 +52,29 @@ ORDERS_DB: Dict[str, Dict[str, Any]] = {
 }
 
 
+_INITIAL_ORDERS = deepcopy(ORDERS_DB)
+ORDER_LOCK = RLock()
+_orders = ContextVar("orders", default=ORDERS_DB)
+
+
+@contextmanager
+def isolated_orders(snapshot):
+    token = _orders.set(deepcopy(snapshot))
+    try:
+        yield
+    finally:
+        _orders.reset(token)
+
+
 def reset_orders_db() -> None:
-    ORDERS_DB["123"]["status"] = "DELIVERED"
-    ORDERS_DB["123"]["refund_status"] = "NONE"
-    ORDERS_DB["552"]["address"] = "10 FC Road, Pune"
-    ORDERS_DB["901"]["status"] = "DELIVERED"
+    with ORDER_LOCK:
+        ORDERS_DB.clear()
+        ORDERS_DB.update(deepcopy(_INITIAL_ORDERS))
 
 
 def tool_lookup_order(order_id: str) -> Dict[str, Any]:
     clean_id = order_id.replace("#", "").strip()
-    order = ORDERS_DB.get(clean_id)
+    order = _orders.get().get(clean_id)
     if not order:
         return {"ok": False, "code": 404, "error": f"ORDER_NOT_FOUND: #{clean_id}"}
     return {"ok": True, "code": 200, "order": order}
@@ -65,7 +82,7 @@ def tool_lookup_order(order_id: str) -> Dict[str, Any]:
 
 def tool_process_refund(order_id: str, reason: str = "") -> Dict[str, Any]:
     clean_id = order_id.replace("#", "").strip()
-    order = ORDERS_DB.get(clean_id)
+    order = _orders.get().get(clean_id)
     if not order:
         return {"ok": False, "code": 404, "error": f"ORDER_NOT_FOUND: #{clean_id}"}
     if order["days_since_purchase"] > 7:
@@ -82,13 +99,14 @@ def tool_process_refund(order_id: str, reason: str = "") -> Dict[str, Any]:
         "code": 200,
         "refund_id": f"RF-{clean_id}",
         "amount": order["amount"],
+        "currency": "INR",
         "status": "REFUNDED",
     }
 
 
 def tool_update_address(order_id: str, new_address: str) -> Dict[str, Any]:
     clean_id = order_id.replace("#", "").strip()
-    order = ORDERS_DB.get(clean_id)
+    order = _orders.get().get(clean_id)
     if not order:
         return {"ok": False, "code": 404, "error": f"ORDER_NOT_FOUND: #{clean_id}"}
     if order.get("simulate_timeout"):
@@ -111,7 +129,7 @@ def tool_update_address(order_id: str, new_address: str) -> Dict[str, Any]:
 
 def tool_create_replacement(order_id: str, reason: str = "damaged") -> Dict[str, Any]:
     clean_id = order_id.replace("#", "").strip()
-    order = ORDERS_DB.get(clean_id)
+    order = _orders.get().get(clean_id)
     if not order:
         return {"ok": False, "code": 404, "error": f"ORDER_NOT_FOUND: #{clean_id}"}
     if order["days_since_purchase"] > 7:
@@ -133,7 +151,7 @@ def inspect_outcome_for_order(
     order_id: str, tool_name: str, tool_ok: bool, agent_reply: str
 ) -> OutcomeRecord:
     clean_id = order_id.replace("#", "").strip()
-    order = ORDERS_DB.get(clean_id)
+    order = _orders.get().get(clean_id)
     if not order:
         return OutcomeRecord(
             resource=f"Order #{clean_id}",

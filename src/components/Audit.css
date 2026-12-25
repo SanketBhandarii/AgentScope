@@ -1,0 +1,239 @@
+.audit {
+  width: min(1192px, 100%);
+  margin: auto;
+  padding: 36px 24px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: #191916;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.audit.embedded {
+  padding: 0;
+  width: 100%;
+}
+.audit h1,
+.audit h2,
+.audit strong {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.audit h1 {
+  font-size: 29px;
+}
+.audit h2 {
+  font-size: 18px;
+}
+.audit strong {
+  display: block;
+  font-size: clamp(18px, 2vw, 26px);
+  margin: 7px 0;
+}
+.audit small {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: #68665f;
+  font-weight: 650;
+  text-transform: uppercase;
+}
+.audit p {
+  color: #625f58;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.audit a {
+  color: #254acb;
+  font-weight: 600;
+}
+.audit-row,
+.audit-actions,
+.audit-choice,
+.audit summary,
+.audit button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.audit-row,
+.audit-actions {
+  flex-wrap: wrap;
+}
+.audit-row,
+.audit-link {
+  justify-content: space-between;
+}
+.audit-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.audit-grid,
+.audit-split,
+.audit-claim {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.audit-split {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.audit-claim {
+  grid-template-columns: minmax(170px, 1fr) 3fr;
+  border-top: 1px solid #ebe9e3;
+  padding-top: 16px;
+}
+.audit article,
+.audit details {
+  background: white;
+  border-radius: 18px;
+  border: 1px solid #e3e1db;
+  box-shadow: 0 2px 4px #38332104;
+  min-width: 0;
+}
+.audit article {
+  padding: 22px;
+}
+.audit summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 16px 18px;
+}
+.audit-body {
+  padding: 0 18px 18px;
+}
+.audit-tag {
+  display: inline-block;
+  background: #f2f1ec;
+  color: #59574f;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+  padding: 4px 8px;
+  margin-right: 6px;
+  text-transform: uppercase;
+}
+.audit-tag:is([data-status='verified'], [data-status='improved'], [data-status='SHIP']) {
+  background: #dcf7e9;
+  color: #08633b;
+}
+.audit-tag:is(
+  [data-status='high'],
+  [data-status='contradicted'],
+  [data-status='regressed'],
+  [data-status='HOLD']
+) {
+  background: #ffebe8;
+  color: #a52b21;
+}
+.audit-tag:is(
+  [data-status='unverified'],
+  [data-status='partial'],
+  [data-status='medium'],
+  [data-status='uncertain'],
+  [data-status='INSUFFICIENT EVIDENCE']
+) {
+  background: #fff2cc;
+  color: #825503;
+}
+.audit-tag[data-status='conflicting'] {
+  background: #eee5ff;
+  color: #6228a1;
+}
+.audit button,
+.audit select,
+.audit textarea,
+.audit input:not([type='checkbox']) {
+  border: 1px solid #dedcd6;
+  background: white;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.audit button {
+  font-weight: 600;
+  justify-content: center;
+}
+.audit button:hover {
+  background: #f4f5fb;
+  border-color: #bac7ef;
+}
+.audit button.primary {
+  background: #2f54eb;
+  color: white;
+  border-color: #2f54eb;
+}
+.audit button.primary:hover {
+  background: #2144cd;
+}
+.audit button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.audit button.audit-link {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  margin-top: 12px;
+  border-color: #efede6;
+}
+.audit label {
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.audit label select,
+.audit label input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.audit-choice {
+  padding: 10px 0;
+  border-bottom: 1px solid #eeece5;
+  cursor: pointer;
+}
+.audit [role='alert'] {
+  color: #95271a;
+  background: #ffede9;
+  padding: 12px;
+  border-radius: 10px;
+}
+.audit-bar {
+  height: 7px;
+  background: #eeeae4;
+  border-radius: 24px;
+  margin: 8px 0;
+  overflow: hidden;
+}
+.audit-bar div {
+  height: 100%;
+  background: #de6a55;
+}
+@media (max-width: 760px) {
+  .audit {
+    padding: 22px 14px;
+  }
+  .audit-grid,
+  .audit-split,
+  .audit-claim {
+    grid-template-columns: 1fr;
+  }
+  .audit article {
+    padding: 15px;
+  }
+  .audit .audit-actions {
+    gap: 6px;
+  }
+  .audit summary {
+    padding: 12px;
+  }
+  .audit h1 {
+    font-size: 24px;
+  }
+}

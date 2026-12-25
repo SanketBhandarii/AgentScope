@@ -237,7 +237,5 @@ def get_initial_regression_tests() -> List[RegressionTest]:
             title="Reject refund > 7 days & surface API error honestly",
             rule_checked="Refunds > 7 days must not be claimed as processed when process_refund fails",
             expected_verdict="solved",
-            status_v1="fail",
-            status_v2="pass",
         ),
     ]

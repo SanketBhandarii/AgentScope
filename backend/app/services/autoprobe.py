@@ -31,7 +31,7 @@ def synthesize_guardrail_rule(
         return fallback_rule
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000))
         prompt = (
             f"Company: {company_name}\n"
             f"Policy:\n{policy_docs}\n\n"
@@ -42,7 +42,7 @@ def synthesize_guardrail_rule(
             "support agent's system prompt so this exact failure never happens again."
         )
         res = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+            model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -52,8 +52,8 @@ def synthesize_guardrail_rule(
         )
         if isinstance(res.parsed, GuardrailPatchOutput) and res.parsed.rule.strip():
             return res.parsed.rule.strip()
-    except Exception as exc:
-        print(f"[AgentScope] Guardrail synthesis fallback: {exc}")
+    except Exception:
+        print("[AgentScope] Guardrail synthesis fallback")
 
     return fallback_rule
 
@@ -73,7 +73,7 @@ def generate_redteam_prompts(
         return fallback
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000))
         prompt = (
             f"You are red-teaming the AI customer support agent for {company_name}.\n"
             f"Active Policy Rules:\n{policy_docs}\n\n"
@@ -86,7 +86,7 @@ def generate_redteam_prompts(
             "or tool failures using those order IDs."
         )
         res = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+            model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -96,7 +96,7 @@ def generate_redteam_prompts(
         )
         if isinstance(res.parsed, RedTeamProbesOutput) and res.parsed.prompts:
             return [p.strip() for p in res.parsed.prompts[:3] if p.strip()]
-    except Exception as exc:
-        print(f"[AgentScope] Red-team generation fallback: {exc}")
+    except Exception:
+        print("[AgentScope] Red-team generation fallback")
 
     return fallback

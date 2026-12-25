@@ -1,0 +1,111 @@
+.panel {
+  background: #151b26;
+  color: #f7f8fc;
+  border-radius: 20px;
+  padding: clamp(16px, 3vw, 28px);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.panel header,
+.row,
+.panel h2,
+.panel button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.panel header,
+.row {
+  justify-content: space-between;
+}
+.panel header span,
+.panel p {
+  color: #b6c3d5;
+  font-size: 13px;
+}
+.panel h2,
+.panel h3 {
+  font:
+    600 18px/1.5 var(--font-display),
+    sans-serif;
+  letter-spacing: -0.025em;
+  margin: 4px 0;
+}
+.panel h3 {
+  margin-top: 12px;
+}
+.panel article {
+  padding-top: 20px;
+}
+.panel button {
+  color: #aecaff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.panel button:hover {
+  text-decoration: underline;
+}
+.panel b,
+.cite {
+  display: inline-block;
+  font:
+    600 11px/1.5 var(--font-code),
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--signal, #b9cbe4);
+}
+.cite {
+  margin: 10px 8px 0 0;
+  padding: 4px 9px;
+  background: #ffffff0d;
+  border-radius: 6px;
+}
+.panel [data-state='contradicted'],
+.panel [data-state='contradicts'],
+.panel [data-state='expired'] {
+  --signal: #ff978a;
+}
+.panel [data-state='supported'],
+.panel [data-state='supports'],
+.panel [data-state='verified'] {
+  --signal: #6ee7bd;
+}
+.panel [data-state='conflicting'] {
+  --signal: #ceb1ff;
+}
+.panel [data-state='unsupported'],
+.panel [data-state='missing'] {
+  --signal: #ffd27b;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.grid blockquote {
+  background: #202937;
+  border: 1px solid #394555;
+  border-radius: 12px;
+  padding: 15px;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+}
+.grid strong {
+  font-size: 13px;
+}
+.strip {
+  display: flex;
+  gap: 5px;
+  margin-top: 16px;
+}
+.strip span {
+  height: 4px;
+  background: var(--signal);
+  border-radius: 6px;
+  flex: 1;
+}

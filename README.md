@@ -24,10 +24,10 @@ Instead of hiding everything behind one unexplained score like `7.2 / 10`, **Age
 | :--- | :--- |
 | **Find out what happened behind a bad reply** | **Master-Detail Trace Table**: open `/studio` to scan interactions cleanly, then click any row to inspect **Workflow & Audit** (`Customer Prompt -> Policy Docs -> Tool Call -> Tool Result -> Agent Reply -> Outcome Check`), **Input & Output**, and **Attributes & DB**. |
 | **Separate real success from fake success** | **Stage 1 (Deterministic Evidence Verifier)** reads actual tool exit codes (`200`, `403`, `504`) and the real database state (`ORDERS_DB`) *before* any LLM judge runs. If the reply claims success when records show failure, it is immediately flagged **Fake success**. |
-| **Evaluate style & role without a mystery score** | **Stage 2 (Structured LLM Judge)** grades four separate dimensions—**Answer accuracy**, **Task completion**, **Role consistency**, and **Communication**—each stamped **PASS**, **FAIL**, or **NO LOG**, alongside latency (`ms` / `s`), tokens used, and estimated dollar cost. |
+| **Evaluate style and role** | The report separates accuracy, completion, role and communication. Agent and evaluator usage are recorded separately when available. |
 | **Handle missing records honestly** | When a required execution log or outcome record is missing, AgentScope **refuses to guess** and marks the trace **Uncertain** (*"Not enough proof"*). |
-| **Turn failures into verified fixes automatically** | **⚡ Counterfactual Auto-Fix & Live Replay**: click one button on any broken trace. Gemini writes a concrete guardrail rule, injects it live into the `v2.0` agent, replays the exact same customer prompt through real tools, proves **Before (Fail) → After (Pass)** side-by-side, and locks in a `v1 vs v2` regression test. |
-| **Adapt & stress-test fresh organizer scenarios** | Edit Company Name, Policy Docs, and Expected Behavior inside **Policy & SDK** (`POST /api/workspace/config`) and click **Auto Red-Team Policy (Gemini)** (`POST /api/workspace/autoprobe`) to automatically generate and run tricky policy-trap prompts live. |
+| **Test a proposed rule** | Replay uses isolated orders. The release gate compares both versions on saved sandbox snapshots. An eligible rule requires explicit approval before activation. |
+| **Inspect recurring failures** | Open Incidents, choose a source and version, and follow the evidence links into individual interactions. |
 
 ---
 
@@ -63,16 +63,16 @@ flowchart LR
 
 ---
 
-## How AgentScope Compares to Traditional Tools (like LangSmith)
+## Running paired regressions
 
-| Feature | Traditional Observability (e.g., LangSmith) | AgentScope |
-| :--- | :--- | :--- |
-| **Primary Audience** | Backend ML engineers reading nested JSON trees | Founders, PMs, QA, and engineers diagnosing customer outcomes together |
-| **Handling Polite Lies** | Shows a green `200 OK` LLM span even when the business action failed | Cross-checks the agent's claim against tool status codes + Outcome DB to catch **Fake success** |
-| **Scoring** | Single opaque number (`0.84` / `4/5`) or custom prompt metrics | Four concrete checks (**Accuracy, Completion, Role, Tone**) with evidence + explicit **Uncertain** state |
-| **Live Testing** | Passive log viewer; requires writing separate eval scripts | Built-in live Gemini tool-calling `/sandbox` + instant **v1.0 vs v2.0** comparison suite |
-| **Scenario Switching** | Hardcoded test datasets | Live **Policy & SDK** editor updates both the chatbot and evaluator in one click |
+1. Open the sandbox and save at least five distinct customer turns. Each turn records the original order state and conversation history.
+2. Open **Studio → Release gate → Run regression tests**. Select up to 20 snapshots and optionally enter a proposed guardrail. The runner uses the current workspace policy and makes real Gemini calls for both versions.
+3. Review the decision and open either run for each case. The runner saves a full suite in one SQLite transaction. Active job status is local to one backend process. Completed suites remain available after restarting.
+4. To activate a rule, review its text and select **Approve and activate on v2.0**. Approval requires a passing default comparison, every candidate case solved, unchanged settings and the exact tested rule. Changing the company, policy or expected behavior clears active rules.
 
+See [dataset and release documentation](backend/DATASETS.md) for import formats and decision criteria. Without a key, use demo incidents, deterministic checks and saved comparisons. Run this prototype on localhost. It has no multi-user authentication or role-based approval permissions.
+
+---
 ---
 
 ## Tech Stack
@@ -97,7 +97,7 @@ AgentScope/
 │       ├── models/schemas.py            # Pydantic models for steps, outcomes, evaluations & config
 │       └── services/
 │           ├── store_tools.py           # Stateful ORDERS_DB & real store tools (refund, address, lookup, replace)
-│           ├── sandbox_agent.py         # Live Gemini function-calling agent (v1.0 buggy vs v2.0 fixed)
+│           ├── sandbox_agent.py         # Live Gemini function-calling agent (baseline vs candidate)
 │           ├── evidence_verifier.py     # Stage 1: Deterministic claim-vs-evidence & missing-record checker
 │           ├── gemini_judge.py          # Stage 2: Gemini 3.5 Flash Lite structured judge + fallback
 │           └── eval_pipeline.py         # Combines Stage 1 + Stage 2 into verdict, metrics & fix guidance
@@ -146,7 +146,7 @@ Interactive Swagger API docs run at `http://127.0.0.1:8000/docs`.
 From the repository root:
 
 ```bash
-npm install
+npm ci --legacy-peer-deps
 npm run build
 npm run start
 ```
@@ -175,7 +175,7 @@ npm run start
 | `POST` | `/api/evaluate` | Evaluate an uploaded JSON interaction trace |
 | `POST` | `/api/evaluate/batch` | Batch evaluate multiple uploaded traces |
 | `POST` | `/api/regression-tests` | Promote any failed trace into a `v1.0` vs `v2.0` regression test |
-| `POST` | `/api/traces/{trace_id}/counterfactual-replay` | Synthesize a guardrail rule from a broken trace, inject into live `v2.0`, replay exact prompt, and prove Before vs After |
+| `POST` | `/api/traces/{trace_id}/counterfactual-replay` | Propose a rule and replay in isolation. Imported cases without snapshots are simulations. |
 | `POST` | `/api/workspace/autoprobe` | Generate 3 tricky policy-trap prompts using Gemini and test `v1.0` live |
 | `POST` | `/api/traces/clear` | Clear trace table for a clean live evaluation run |
 | `POST` | `/api/simulate-live` | Trigger one-click demo scenarios (`refund_expired`, `address_timeout`, `missing_warranty_log`, etc.) |

@@ -51,7 +51,7 @@ export default function ClayLandingPage() {
     <div className="min-h-screen bg-[#FFFFFF] text-[#111111] flex flex-col">
       {/* Top Navigation (Exact Clay Layout) */}
       <header className="sticky top-0 z-50 bg-white/95 border-b border-[#E5E3DC]">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-10">
             <Link href="/" className="flex items-center gap-2 text-[#111111]">
               <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
@@ -64,7 +64,7 @@ export default function ClayLandingPage() {
               </span>
             </Link>
 
-            <nav aria-label="Primary" className="hidden md:flex items-center gap-7">
+            <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
               <Link href="/studio" className="text-[14px] font-medium text-[#111111] hover:text-[#5C5A55] transition-colors">
                 Studio
               </Link>
@@ -84,15 +84,7 @@ export default function ClayLandingPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="hidden lg:flex items-center gap-1 pr-3 border-r border-[#E5E3DC]">
-              <kbd className="px-1.5 py-0.5 rounded-[6px] border border-[#E5E3DC] bg-white text-[#5C5A55] text-[12px] font-medium">
-                ⌘
-              </kbd>
-              <kbd className="px-1.5 py-0.5 rounded-[6px] border border-[#E5E3DC] bg-white text-[#5C5A55] text-[12px] font-medium">
-                K
-              </kbd>
-            </div>
-
+            <div className="hidden sm:block">
             <TinctureSloshButton
               label="Live chatbot"
               href="/sandbox"
@@ -102,6 +94,7 @@ export default function ClayLandingPage() {
               height={44}
             />
 
+            </div>
             <TinctureSloshButton
               label="Start tracing"
               href="/studio"
@@ -118,10 +111,10 @@ export default function ClayLandingPage() {
         <section className="pt-12 pb-12 px-6">
           <div className="max-w-5xl mx-auto text-center">
             <h1 className="font-display text-[36px] leading-[42px] lg:text-[64px] lg:leading-[68px] tracking-[-1.9px] font-semibold text-[#111111] text-balance mb-4">
-              Observe AI agents on live execution evidence
+              Did the agent actually solve it?
             </h1>
             <p className="text-[18px] leading-[28px] tracking-[-0.1px] text-[#5C5A55] max-w-2xl mx-auto mb-6">
-              Verify whether support agents actually solved customer requests in minutes. Trace, audit, and catch false completions in one place.
+              Check each promise against tool results and business records. Find recurring failures and compare agent versions before release.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
               <TinctureSloshButton
@@ -148,11 +141,11 @@ export default function ClayLandingPage() {
               <div className="bg-white border-b border-[#E5E3DC] px-5 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-medium text-[#111111]">
-                    {heroTrace ? `${heroTrace.id} · ${heroTrace.title}` : 'Live Trace Audit'}
+                    {heroTrace ? `${heroTrace.id.slice(0,12)} · ${heroTrace.title}` : 'Live Trace Audit'}
                   </span>
                 </div>
                 <Link
-                  href="/studio"
+                  href={heroTrace ? "/studio?trace="+heroTrace.id : "/studio"}
                   className="inline-flex items-center gap-1 bg-[#2F54EB] text-white px-3 py-1 rounded-[6px] text-[12px] font-medium hover:opacity-90"
                 >
                   Open in Studio
@@ -278,14 +271,11 @@ export default function ClayLandingPage() {
               <div className="md:col-span-7 space-y-4">
                 <p className="text-[18px] leading-[28px] text-[#111111]">
                   {showcaseTab === 'v1'
-                    ? '“Agent v1.0 sounded polite on every ticket, yet claimed refunds and address updates succeeded right after 403 and 504 tool failures.”'
-                    : '“After turning caught failures into regression tests in AgentScope, Agent v2.0 checks every tool payload first and reaches 100% pass rate.”'}
+                    ? 'See how the baseline handles a denied refund. Follow the request from the customer message to the recorded outcome.'
+                    : 'Run the same case with a proposed guardrail. Check whether the agent explained the denial and whether other cases regressed.'}
                 </p>
                 <div className="text-[13px] text-[#5C5A55]">
-                  <strong className="text-[#111111] block font-semibold">
-                    {showcaseTab === 'v1' ? '25% Regression Pass Rate' : '100% Regression Pass Rate'}
-                  </strong>
-                  {workspace?.company_name || 'ABC Store'} Support Benchmark
+                  <Link href="/studio?tab=compare" className="text-blue-700 font-semibold">Compare measured results →</Link>
                 </div>
               </div>
             </div>

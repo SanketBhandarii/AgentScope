@@ -52,3 +52,6 @@ DISCUSSIONS.md
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local AgentScope workspace and SQLite sidecars
+/backend/*.sqlite3*

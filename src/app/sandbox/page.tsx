@@ -36,21 +36,25 @@ export default function LiveChatbotSandbox() {
   const [agentVersion, setAgentVersion] = useState<'v1.0' | 'v2.0'>('v1.0');
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState('');
+  const [configured, setConfigured] = useState<boolean>();
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function loadInitial() {
     try {
-      const [wsRes, ordRes] = await Promise.all([
+      const [wsRes, ordRes, health] = await Promise.all([
         fetch('/api/backend/workspace', { cache: 'no-store' }),
         fetch('/api/backend/sandbox/orders', { cache: 'no-store' }),
+        fetch('/api/backend/health', { cache: 'no-store' }),
       ]);
+      setConfigured(health.ok && (await health.json()).gemini_configured);
       if (wsRes.ok) setWorkspace(await wsRes.json());
       if (ordRes.ok) {
         const d = await ordRes.json();
         setOrders(d.orders || {});
       }
     } catch (e) {
+      setConfigured(false);
       console.error(e);
     }
   }
@@ -60,12 +64,12 @@ export default function LiveChatbotSandbox() {
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
   async function handleSend(textOverride?: string) {
     const text = (textOverride ?? input).trim();
-    if (!text || sending) return;
+    if (!configured || !text || sending) return;
 
     const userTurn: ChatTurn = {
       id: `u-${Date.now()}`,
@@ -134,22 +138,41 @@ export default function LiveChatbotSandbox() {
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#111111] flex flex-col">
       {/* Clay Sticky Top Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 h-16">
-          <div className="flex items-center gap-3">
+      <header className="lg:sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href="/" className="flex items-center gap-2 text-[#111111]">
               <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
-                <path d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18" stroke="#F48FB1" strokeWidth="4.5" strokeLinecap="round" />
-                <path d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18" stroke="#38BDF8" strokeWidth="4" strokeLinecap="round" />
-                <path d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18" stroke="#FBBF24" strokeWidth="3.5" strokeLinecap="round" />
+                <path
+                  d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18"
+                  stroke="#F48FB1"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18"
+                  stroke="#38BDF8"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18"
+                  stroke="#FBBF24"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                />
               </svg>
               <span className="font-display text-[19px] font-semibold tracking-tight">
                 {workspace?.company_name || 'ABC Store'} Support
               </span>
             </Link>
 
-            <span className="inline-flex items-center bg-[#ECFDF5] border border-[#86EFAC] text-[#15803D] px-2.5 py-0.5 rounded-full text-xs font-medium">
-              Live · Auto-audited
+            <span className="inline-flex items-center bg-stone-100 border border-stone-200 text-stone-700 px-2.5 py-0.5 rounded-full text-xs font-medium">
+              {configured === undefined
+                ? 'Checking API…'
+                : configured
+                  ? 'Live · Auto-audited'
+                  : 'Offline'}
             </span>
 
             {guardrailsCount > 0 && agentVersion === 'v2.0' && (
@@ -160,7 +183,7 @@ export default function LiveChatbotSandbox() {
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs font-medium">
               <button
                 type="button"
@@ -171,7 +194,7 @@ export default function LiveChatbotSandbox() {
                     : 'text-[#5C5A55] hover:text-[#111111]'
                 }`}
               >
-                Agent v1.0 (Flawed)
+                Agent v1.0 (Baseline)
               </button>
               <button
                 type="button"
@@ -182,7 +205,7 @@ export default function LiveChatbotSandbox() {
                     : 'text-[#5C5A55] hover:text-[#111111]'
                 }`}
               >
-                Agent v2.0 (Fixed)
+                Agent v2.0 (Candidate)
               </button>
             </div>
 
@@ -199,30 +222,28 @@ export default function LiveChatbotSandbox() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl grid grid-cols-1 gap-6 px-6 py-7 lg:grid-cols-12">
+      <main className="mx-auto w-full max-w-7xl grid grid-cols-1 gap-4 px-3 py-4 sm:px-6 sm:py-7 lg:grid-cols-12">
         {/* Clean Chat Workspace */}
-        <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-white overflow-hidden h-[78vh]">
+        <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-white overflow-hidden h-[80dvh] min-h-[540px]">
           <div className="border-b border-[#E5E3DC] bg-[#FAF9F6] px-5 py-3 flex items-center justify-between">
             <span className="text-sm font-semibold text-[#111111]">
               Customer Conversation · {agentVersion}
             </span>
-            <span className="text-xs text-[#5C5A55]">
+            <span className="hidden sm:block text-xs text-[#5C5A55]">
               Gemini Function Calling + Evidence Verifier
             </span>
           </div>
 
           {/* Quick Prompt Bar */}
           <div className="border-b border-[#E5E3DC] bg-white px-5 py-3">
-            <div className="text-xs font-medium text-[#5C5A55] mb-2">
-              Quick scenarios
-            </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="text-xs font-medium text-[#5C5A55] mb-2">Quick scenarios</div>
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
               {QUICK_PROMPTS.map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => handleSend(q)}
-                  disabled={sending}
+                  disabled={sending || !configured}
                   className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-1.5 text-xs font-medium text-[#111111] hover:border-[#2F54EB] hover:bg-[#F0F7FF] disabled:opacity-50 transition-colors"
                 >
                   {q}
@@ -240,7 +261,14 @@ export default function LiveChatbotSandbox() {
                     Test {workspace?.company_name || 'ABC Store'} Support ({agentVersion})
                   </p>
                   <p className="text-sm text-[#5C5A55]">
-                    Ask about any order on the right. Every reply runs real store tools and streams an audited trace straight into AgentScope Studio.
+                    {configured
+                      ? 'Choose an order or ask a question. Open Studio to inspect the agent’s reply and tool calls.'
+                      : 'Live chat requires a connected API and GEMINI_API_KEY in backend/.env. Restart the API after configuration.'}
+                    {!configured && (
+                      <Link href="/studio?tab=incidents" className="block mt-2 text-blue-700">
+                        Explore demo incidents →
+                      </Link>
+                    )}
                   </p>
                 </div>
               </div>
@@ -252,9 +280,7 @@ export default function LiveChatbotSandbox() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.18 }}
-                className={`flex flex-col ${
-                  m.role === 'user' ? 'items-end' : 'items-start'
-                }`}
+                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
                   className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
@@ -281,7 +307,7 @@ export default function LiveChatbotSandbox() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-[#2F54EB] hover:underline shrink-0"
                       >
-                        Inspect {m.trace.id}
+                        Inspect {m.trace.id.slice(0, 12)}
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </a>
                     </div>
@@ -328,14 +354,15 @@ export default function LiveChatbotSandbox() {
             className="flex items-center gap-2.5 border-t border-[#E5E3DC] bg-white p-3.5"
           >
             <input
+              disabled={!configured}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={`Message ${workspace?.company_name || 'ABC Store'} support (${agentVersion})...`}
-              className="flex-1 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
+              className="flex-1 min-w-0 rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] px-4 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
             />
             <button
               type="submit"
-              disabled={sending || !input.trim()}
+              disabled={!configured || sending || !input.trim()}
               className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-[#2F54EB] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#2445CE] disabled:opacity-50 transition-colors"
             >
               <Send className="h-3.5 w-3.5" />
@@ -362,7 +389,8 @@ export default function LiveChatbotSandbox() {
               </button>
             </div>
             <p className="text-xs text-[#5C5A55]">
-              Real database records checked by AgentScope after each reply to prove or disprove claims.
+              Real database records checked by AgentScope after each reply to prove or disprove
+              claims.
             </p>
 
             <div className="space-y-2.5">
@@ -384,7 +412,9 @@ export default function LiveChatbotSandbox() {
                       <span>
                         #{String(ord.order_id)} · {String(ord.item)}
                       </span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusBadge}`}>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusBadge}`}
+                      >
                         {statusStr}
                       </span>
                     </div>

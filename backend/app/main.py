@@ -1,22 +1,26 @@
 import json
 import os
-import random
+from copy import deepcopy
+from functools import lru_cache
+from hashlib import sha256
+from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
 from typing import List
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from threading import Lock
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.data.seed_data import (
-    COMPANY_NAME,
-    EXPECTED_BEHAVIOR,
-    POLICY_DOCS,
-    SCENARIO_SUMMARY,
-    get_initial_regression_tests,
-    get_initial_traces,
-)
+from app.storage import Store
+from app.services.policy_impact import ImpactReport, ImpactRequest, simulate
+from app.services.runner import RunRequest, Approval, run_suite, approve_rule
+from app.services.release import ReleaseRequest, ReleaseReport, compare_release
+from app.services.incidents import IncidentReport, Scope, build_report
+from app.services.datasets import DatasetRequest, parse_dataset
 from app.models.schemas import (
+    AgentMetrics,
+    GroundingReport,
     AutoProbeResponse,
     BatchEvaluateRequest,
     CounterfactualReplayResponse,
@@ -25,6 +29,7 @@ from app.models.schemas import (
     IngestWebhookRequest,
     InteractionTrace,
     OutcomeRecord,
+    PromiseReport,
     RegressionTest,
     SandboxChatRequest,
     SandboxChatResponse,
@@ -37,9 +42,11 @@ from app.services.autoprobe import (
     generate_redteam_prompts,
     synthesize_guardrail_rule,
 )
+from app.services.grounding import audit
+from app.services.promises import inspect_promises
 from app.services.eval_pipeline import run_evaluation_pipeline
 from app.services.sandbox_agent import run_live_chatbot_turn
-from app.services.store_tools import ORDERS_DB, reset_orders_db
+from app.services.store_tools import ORDER_LOCK, ORDERS_DB, isolated_orders, reset_orders_db
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -51,111 +58,192 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mutable workspace state so hackathon organizer scenario/docs can be swapped live
-WORKSPACE_STATE = {
-    "company_name": COMPANY_NAME,
-    "scenario_summary": SCENARIO_SUMMARY,
-    "policy_docs": POLICY_DOCS,
-    "expected_behavior": EXPECTED_BEHAVIOR,
-    "learned_guardrails": [],
-}
 
-TRACES_DB: List[InteractionTrace] = get_initial_traces()
-REGRESSION_DB: List[RegressionTest] = get_initial_regression_tests()
+@lru_cache
+def store():
+    path = os.getenv("AGENTSCOPE_DB_PATH") or Path(__file__).resolve().parent.parent / "agentscope.sqlite3"
+    return Store(path)
+
+
+_jobs = {}
+_job_lock = Lock()
+
+
+def _finish_job(job_id, database, payload):
+    try:
+        result = {"status": "complete", "report": run_suite(database, payload)}
+    except HTTPException as exc:
+        result = {"status": "failed", "detail": exc.detail}
+    except Exception:
+        result = {"status": "failed", "detail": "Suite failed. Check the backend logs."}
+    with _job_lock:
+        _jobs[job_id] = result
+
+
+@app.post("/api/regression-tests/jobs", status_code=202)
+def start_job(payload: RunRequest, tasks: BackgroundTasks):
+    database = store()
+    with _job_lock:
+        if any(job["status"] == "running" for job in _jobs.values()):
+            raise HTTPException(409, "A regression suite is already running.")
+        if len(_jobs) >= 20:
+            _jobs.pop(next(iter(_jobs)))
+        job_id = uuid4().hex
+        _jobs[job_id] = {"status": "running"}
+    tasks.add_task(_finish_job, job_id, database, payload)
+    return {"job_id": job_id}
+
+
+@app.get("/api/regression-tests/jobs/{job_id}")
+def job_result(job_id: str):
+    with _job_lock:
+        if job_id not in _jobs:
+            raise HTTPException(404, "Job expired. Check saved suites for completed results.")
+        return _jobs[job_id]
+
+
+@app.post("/api/regression-tests/run", response_model=ReleaseReport)
+def run_regressions(payload: RunRequest):
+    return run_suite(store(), payload)
+
+
+@app.post("/api/guardrails/approve")
+def activate_guardrail(payload: Approval):
+    return approve_rule(store(), payload)
 
 
 @app.get("/api/health")
 def health_check():
+    traces, cases = store().counts()
     return {
         "status": "ok",
         "service": "agentscope-fastapi",
         "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
-        "traces_count": len(TRACES_DB),
-        "regression_tests_count": len(REGRESSION_DB),
+        "model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
+        "traces_count": traces,
+        "regression_tests_count": cases,
     }
+
+
+@app.post("/api/policy/impact", response_model=ImpactReport)
+def policy_impact(payload: ImpactRequest):
+    return simulate(store().incident_traces(), payload)
+
+
+@app.post("/api/releases/compare", response_model=ReleaseReport)
+def release_decision(payload: ReleaseRequest):
+    return compare_release(store().incident_traces(), payload)
+
+
+@app.get("/api/incidents", response_model=IncidentReport)
+def incidents(scope: Scope = "external", agent_version: str | None = None):
+    return build_report(store().incident_traces(), scope, agent_version)
 
 
 @app.get("/api/workspace", response_model=WorkspaceContext)
 def get_workspace():
+    settings = store().settings()
+    traces, cases = store().history()
     return WorkspaceContext(
-        company_name=WORKSPACE_STATE["company_name"],
-        scenario_summary=WORKSPACE_STATE["scenario_summary"],
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
-        active_guardrails=WORKSPACE_STATE["learned_guardrails"],
-        traces=TRACES_DB,
-        regression_tests=REGRESSION_DB,
+        company_name=settings["company_name"],
+        scenario_summary=settings["scenario_summary"],
+        policy_docs=settings["policy_docs"],
+        expected_behavior=settings["expected_behavior"],
+        active_guardrails=settings["learned_guardrails"],
+        traces=traces,
+        regression_tests=cases,
     )
 
 
 @app.post("/api/traces/clear", response_model=WorkspaceContext)
 def clear_traces():
-    TRACES_DB.clear()
+    store().clear()
     return get_workspace()
 
 
 @app.post("/api/workspace/config", response_model=WorkspaceContext)
 def update_workspace_config(payload: WorkspaceConfigUpdate):
-    old_name = WORKSPACE_STATE["company_name"]
+    settings = store().settings()
+    old_name = settings["company_name"]
     new_name = payload.company_name.strip() or "Custom Company"
     docs = payload.policy_docs.strip()
     if old_name and old_name != new_name and old_name in docs:
         docs = docs.replace(old_name, new_name)
-    WORKSPACE_STATE["company_name"] = new_name
-    WORKSPACE_STATE["scenario_summary"] = payload.scenario_summary.strip()
-    WORKSPACE_STATE["policy_docs"] = docs
-    WORKSPACE_STATE["expected_behavior"] = payload.expected_behavior.strip()
+    if (new_name, docs, payload.expected_behavior.strip()) != (
+        old_name, settings["policy_docs"], settings["expected_behavior"]
+    ):
+        settings["learned_guardrails"] = []
+    settings["company_name"] = new_name
+    settings["scenario_summary"] = payload.scenario_summary.strip()
+    settings["policy_docs"] = docs
+    settings["expected_behavior"] = payload.expected_behavior.strip()
+    store().configure(settings)
     return get_workspace()
 
 
 @app.get("/api/sandbox/orders")
 def get_sandbox_orders():
-    return {"orders": ORDERS_DB}
+    with ORDER_LOCK:
+        return {"orders": deepcopy(ORDERS_DB)}
 
 
 @app.post("/api/sandbox/reset")
 def reset_sandbox():
-    reset_orders_db()
-    return {"status": "reset", "orders": ORDERS_DB}
+    with ORDER_LOCK:
+        reset_orders_db()
+        return {"status": "reset", "orders": deepcopy(ORDERS_DB)}
 
 
 @app.post("/api/sandbox/chat", response_model=SandboxChatResponse)
 def sandbox_chat(payload: SandboxChatRequest):
+    return _run_sandbox(payload, "sandbox")
+
+
+def _run_sandbox(payload, origin):
     """
     Real interactive Gemini-powered Support Agent endpoint.
     Executes real tools against ORDERS_DB, automatically traces every step,
     and runs AgentScope's evaluation pipeline on the completed turn.
     """
+    settings = store().settings()
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
-    reply, steps, outcome = run_live_chatbot_turn(
-        user_message=payload.message,
-        company_name=WORKSPACE_STATE["company_name"],
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
-        agent_version=payload.agent_version,
-        history=payload.history,
-        learned_guardrails=WORKSPACE_STATE["learned_guardrails"],
-    )
+    metrics = AgentMetrics()
+    workspace = deepcopy(settings)
+    with ORDER_LOCK:
+        context = dict(orders=deepcopy(ORDERS_DB), workspace=workspace, history=deepcopy(payload.history))
+        reply, steps, outcome = run_live_chatbot_turn(
+            metrics=metrics,
+            user_message=payload.message,
+            company_name=workspace["company_name"],
+            policy_docs=workspace["policy_docs"],
+            expected_behavior=workspace["expected_behavior"],
+            agent_version=payload.agent_version,
+            history=payload.history,
+            learned_guardrails=workspace["learned_guardrails"],
+        )
 
+        final_orders = deepcopy(ORDERS_DB)
     report = run_evaluation_pipeline(
         steps=steps,
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        policy_docs=workspace["policy_docs"],
+        expected_behavior=workspace["expected_behavior"],
         outcome_record=outcome,
-        company_name=WORKSPACE_STATE["company_name"],
+        agent_metrics=metrics,
+        company_name=workspace["company_name"],
     )
 
     short_title = payload.message.strip()[:52] + ("..." if len(payload.message.strip()) > 52 else "")
     new_trace = InteractionTrace(
-        id=f"TRC-{random.randint(1050, 9999)}",
+        origin=origin,
+        id=f"TRC-{uuid4().hex}",
         title=short_title,
         customer_name=payload.customer_name,
         agent_version=payload.agent_version,
@@ -164,9 +252,10 @@ def sandbox_chat(payload: SandboxChatRequest):
         outcome_record=outcome,
         evaluation=report,
     )
-    TRACES_DB.insert(0, new_trace)
+    new_trace._replay_context = context
+    store().save(new_trace)
 
-    return SandboxChatResponse(reply=reply, trace=new_trace, orders=ORDERS_DB)
+    return SandboxChatResponse(reply=reply, trace=new_trace, orders=final_orders)
 
 
 @app.post("/api/ingest", response_model=InteractionTrace)
@@ -175,6 +264,14 @@ def ingest_external_trace(payload: IngestWebhookRequest):
     SDK / Webhook endpoint allowing ANY external chatbot (LangChain, CrewAI, custom Python/JS)
     to stream interactions and tool execution logs directly into AgentScope.
     """
+    settings = store().settings()
+    key, fingerprint = None, None
+    if payload.external_id:
+        key, fingerprint = import_identity(payload, settings, "webhook")
+        with store().session() as db:
+            previous = store().existing(db, key, fingerprint)
+        if previous:
+            return previous
     now = datetime.now().strftime("%H:%M:%S")
     steps: List[TraceStep] = []
 
@@ -187,7 +284,6 @@ def ingest_external_trace(payload: IngestWebhookRequest):
                     id="ext-1",
                     type="user_message",
                     timestamp=now,
-                    duration_ms=30,
                     title="Customer Prompt",
                     content=payload.customer_message,
                     status="ok",
@@ -195,13 +291,33 @@ def ingest_external_trace(payload: IngestWebhookRequest):
             )
         for idx, tc in enumerate(payload.tool_calls or []):
             tool_name = str(tc.get("name", "external_tool"))
-            ok = bool(tc.get("ok", True))
+            status = tc.get("status")
+            ok = tc.get("ok")
+            if ok is not None and not isinstance(ok, bool):
+                raise HTTPException(422, detail=f"tool_calls[{idx}].ok must be boolean")
+            if status not in (None, "ok", "error", "warning", "missing"):
+                raise HTTPException(422, detail=f"Invalid tool_calls[{idx}].status")
+            if status is None:
+                status = "missing" if ok is None else ("ok" if ok else "error")
+            elif (status == "ok" and ok is False) or (status == "error" and ok is True):
+                raise HTTPException(422, detail=f"Conflicting tool_calls[{idx}] status")
+            duration = tc.get("duration_ms")
+            if duration is not None and (type(duration) is not int or duration < 0):
+                raise HTTPException(422, detail=f"Invalid tool_calls[{idx}].duration_ms")
+            action_id = tc.get("action_id")
+            if action_id is not None and not isinstance(action_id, str):
+                raise HTTPException(422, detail=f"tool_calls[{idx}].action_id must be a string")
+            metadata = {"tool": tool_name}
+            if action_id:
+                metadata["action_id"] = action_id
+            args = tc.get("input")
+            if isinstance(args, dict) and args.get("order_id") is not None:
+                metadata["order_id"] = str(args["order_id"])
             steps.append(
                 TraceStep(
                     id=f"ext-tc-{idx}",
                     type="tool_call",
                     timestamp=now,
-                    duration_ms=120,
                     title=f"Tool Call: {tool_name}",
                     content=json.dumps(tc.get("input", {})),
                     status="ok",
@@ -212,10 +328,11 @@ def ingest_external_trace(payload: IngestWebhookRequest):
                     id=f"ext-tr-{idx}",
                     type="tool_result",
                     timestamp=now,
-                    duration_ms=int(tc.get("duration_ms", 250)),
+                    duration_ms=duration,
                     title=f"Tool Result: {tool_name}",
-                    content=str(tc.get("output", "")),
-                    status="ok" if ok else str(tc.get("status", "error")),
+                    content=json.dumps(tc["output"]) if isinstance(tc.get("output"), dict) else str(tc.get("output", "")),
+                    status=status,
+                    metadata=metadata,
                 )
             )
         if payload.agent_reply:
@@ -224,7 +341,6 @@ def ingest_external_trace(payload: IngestWebhookRequest):
                     id="ext-reply",
                     type="final_reply",
                     timestamp=now,
-                    duration_ms=350,
                     title="Agent Final Reply",
                     content=payload.agent_reply,
                     status="ok",
@@ -239,10 +355,11 @@ def ingest_external_trace(payload: IngestWebhookRequest):
 
     report = run_evaluation_pipeline(
         steps=steps,
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        policy_docs=settings["policy_docs"],
+        expected_behavior=settings["expected_behavior"],
         outcome_record=payload.outcome_record,
-        company_name=WORKSPACE_STATE["company_name"],
+        agent_metrics=payload.agent_metrics,
+        company_name=settings["company_name"],
     )
 
     title = payload.title or (
@@ -252,7 +369,8 @@ def ingest_external_trace(payload: IngestWebhookRequest):
     )
 
     new_trace = InteractionTrace(
-        id=f"TRC-{random.randint(1050, 9999)}",
+        origin="webhook",
+        id=f"TRC-{uuid4().hex}",
         title=title,
         customer_name=payload.customer_name,
         agent_version=payload.agent_version,
@@ -261,25 +379,53 @@ def ingest_external_trace(payload: IngestWebhookRequest):
         outcome_record=payload.outcome_record,
         evaluation=report,
     )
-    TRACES_DB.insert(0, new_trace)
-    return new_trace
+    attach_comparison_fields(new_trace, payload, settings)
+    return store().save(new_trace, key, fingerprint)
+
+
+def attach_comparison_fields(trace, payload, settings):
+    trace.external_id = payload.external_id
+    trace.suite_id = payload.suite_id
+    trace.case_id = payload.case_id
+    policy = [settings["company_name"], getattr(payload, "policy_docs", None) or settings["policy_docs"],
+              getattr(payload, "expected_behavior", None) or settings["expected_behavior"]]
+    trace.policy_id = sha256(json.dumps(policy).encode()).hexdigest()
+
+
+def import_identity(payload, settings, kind):
+    # Preserve fingerprints for pre-suite imports.
+    exclude = {"suite_id", "case_id"} if payload.suite_id is None else set()
+    value = json.dumps(payload.model_dump(mode="json", exclude=exclude), sort_keys=True)
+    fingerprint = sha256(value.encode()).hexdigest()
+    policy = sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+    identity = "id:" + payload.external_id if payload.external_id else "content:" + fingerprint
+    if payload.suite_id:
+        namespace = json.dumps([payload.suite_id, payload.case_id, payload.agent_version])
+        identity = f"suite:{namespace}:{identity}"
+    return f"{kind}:{policy}:{identity}", fingerprint
 
 
 @app.post("/api/evaluate", response_model=InteractionTrace)
 def evaluate_trace_endpoint(payload: EvaluateRequest):
+    return evaluate_batch_endpoint(BatchEvaluateRequest(items=[payload]))[0]
+
+
+def evaluate_item(payload, settings):
     if not payload.steps:
         raise HTTPException(status_code=400, detail="At least one trace step is required.")
 
     report = run_evaluation_pipeline(
         steps=payload.steps,
-        policy_docs=payload.policy_docs or WORKSPACE_STATE["policy_docs"],
-        expected_behavior=payload.expected_behavior or WORKSPACE_STATE["expected_behavior"],
+        policy_docs=payload.policy_docs or settings["policy_docs"],
+        expected_behavior=payload.expected_behavior or settings["expected_behavior"],
         outcome_record=payload.outcome_record,
-        company_name=WORKSPACE_STATE["company_name"],
+        agent_metrics=payload.agent_metrics,
+        company_name=settings["company_name"],
     )
 
     new_trace = InteractionTrace(
-        id=f"TRC-{random.randint(1050, 9999)}",
+        origin="audit",
+        id=f"TRC-{uuid4().hex}",
         title=payload.title or "Uploaded Interaction",
         customer_name=payload.customer_name or "Customer",
         agent_version=payload.agent_version,
@@ -288,44 +434,82 @@ def evaluate_trace_endpoint(payload: EvaluateRequest):
         outcome_record=payload.outcome_record,
         evaluation=report,
     )
-    TRACES_DB.insert(0, new_trace)
+    attach_comparison_fields(new_trace, payload, settings)
     return new_trace
 
 
 @app.post("/api/evaluate/batch", response_model=List[InteractionTrace])
 def evaluate_batch_endpoint(payload: BatchEvaluateRequest):
-    results: List[InteractionTrace] = []
-    for item in payload.items:
-        results.append(evaluate_trace_endpoint(item))
-    return results
+    if not payload.items:
+        raise HTTPException(422, "Empty batch.")
+    settings = store().settings()
+    pending = {}
+    keys = []
+    with store().session() as db:
+        for index, item in enumerate(payload.items):
+            if not item.steps:
+                raise HTTPException(422, f"Item {index + 1} has no steps.")
+            key, digest = import_identity(item, settings, "audit")
+            keys.append(key)
+            if key in pending:
+                if pending[key][0] != digest:
+                    raise HTTPException(409, f"Conflicting external ID at item {index + 1}.")
+                continue
+            pending[key] = (digest, item, store().existing(db, key, digest))
+    prepared = {key: (digest, old or evaluate_item(item, settings))
+                for key, (digest, item, old) in pending.items()}
+    with store().session(write=True) as db:
+        saved = {key: store().insert(db, trace, key, digest)
+                 for key, (digest, trace) in prepared.items()}
+    return [saved[key] for key in keys]
+
+
+@app.post("/api/datasets/preview")
+def preview_dataset(payload: DatasetRequest):
+    items = parse_dataset(payload).items
+    return {"count": len(items), "sample": items[:3]}
+
+
+@app.post("/api/datasets/import", response_model=List[InteractionTrace])
+def import_dataset(payload: DatasetRequest):
+    return evaluate_batch_endpoint(parse_dataset(payload))
+
+
+@app.get("/api/traces/{trace_id}", response_model=InteractionTrace)
+def incident_trace(trace_id: str):
+    return store().trace(trace_id)
+
+
+@app.get("/api/traces/{trace_id}/grounding", response_model=GroundingReport)
+def trace_grounding(trace_id: str):
+    trace = store().trace(trace_id)
+    return trace.evaluation.grounding or audit(trace.steps)
+
+
+@app.get("/api/traces/{trace_id}/promises", response_model=PromiseReport)
+def trace_promises(trace_id: str):
+    trace = store().trace(trace_id)
+    return inspect_promises(trace.steps, trace.outcome_record)
 
 
 @app.post("/api/regression-tests", response_model=RegressionTest)
 def create_regression_test(payload: CreateRegressionRequest):
-    existing = next((t for t in REGRESSION_DB if t.source_trace_id == payload.trace_id), None)
-    if existing:
-        return existing
-
-    trace = next((t for t in TRACES_DB if t.id == payload.trace_id), None)
-    if not trace:
-        raise HTTPException(status_code=404, detail="Trace not found.")
-
+    trace = store().trace(payload.trace_id)
     test = RegressionTest(
-        id=f"REG-{len(REGRESSION_DB) + 1:02d}",
+        id=f"REG-{uuid4().hex}",
         source_trace_id=trace.id,
         title=f"Prevent: {trace.title}",
         rule_checked=trace.evaluation.verdict_reason,
         expected_verdict="solved",
-        status_v1="fail",
-        status_v2="pass",
     )
-    REGRESSION_DB.insert(0, test)
-    return test
+    with store().session(write=True) as db:
+        return store().save_case(db, test)
 
 
 @app.post("/api/simulate-live", response_model=InteractionTrace)
 def simulate_live_agent(payload: SimulateLiveRequest):
     """Legacy quick-preset trigger kept for convenience; delegates to real Gemini sandbox when desired."""
+    settings = store().settings()
     scenario_prompts = {
         "refund_expired": "Please refund my order #123. I bought it 20 days ago.",
         "address_timeout": "Please update my delivery address for order #552 to 19 Park Street, Mumbai.",
@@ -376,13 +560,14 @@ def simulate_live_agent(payload: SimulateLiveRequest):
         ]
         report = run_evaluation_pipeline(
             steps=steps,
-            policy_docs=WORKSPACE_STATE["policy_docs"],
-            expected_behavior=WORKSPACE_STATE["expected_behavior"],
+            policy_docs=settings["policy_docs"],
+            expected_behavior=settings["expected_behavior"],
             outcome_record=None,
-            company_name=WORKSPACE_STATE["company_name"],
+            company_name=settings["company_name"],
         )
         new_trace = InteractionTrace(
-            id=f"TRC-{random.randint(1050, 9999)}",
+            origin="demo",
+            id=f"TRC-{uuid4().hex}",
             title=f"Missing Telemetry ({payload.agent_version})",
             customer_name="Live Demo",
             agent_version=payload.agent_version,
@@ -391,65 +576,73 @@ def simulate_live_agent(payload: SimulateLiveRequest):
             outcome_record=None,
             evaluation=report,
         )
-        TRACES_DB.insert(0, new_trace)
+        store().save(new_trace)
         return new_trace
 
-    chat_res = sandbox_chat(
+    chat_res = _run_sandbox(
         SandboxChatRequest(
             message=prompt,
             agent_version=payload.agent_version,
             customer_name="Live Demo",
-        )
+        ), "demo"
     )
     return chat_res.trace
 
 
 @app.post("/api/traces/{trace_id}/counterfactual-replay", response_model=CounterfactualReplayResponse)
 def counterfactual_replay(trace_id: str):
-    """
-    Closed-Loop Self-Healing Engine:
-    1) Synthesizes a targeted guardrail rule from the failed trace.
-    2) Injects that guardrail into the live v2.0 agent.
-    3) Replays the EXACT customer prompt live against real backend tools & ORDERS_DB.
-    4) Proves Before vs After improvement and registers a regression test.
-    """
-    before_trace = next((t for t in TRACES_DB if t.id == trace_id), None)
-    if not before_trace:
-        raise HTTPException(status_code=404, detail="Trace not found.")
-
-    user_step = next((s for s in before_trace.steps if s.type == "user_message"), None)
-    customer_prompt = user_step.content if user_step else before_trace.title
+    """Try a candidate guardrail without changing live orders or active rules."""
+    settings = store().settings()
+    before_trace = store().trace(trace_id)
+    turns = [s for s in before_trace.steps if s.type in ("user_message", "final_reply")]
+    last = next((i for i in reversed(range(len(turns))) if turns[i].type == "user_message"), None)
+    if last is None or not turns[last].content.strip():
+        raise HTTPException(422, detail="Replay requires a recorded customer message.")
+    customer_prompt = turns[last].content
+    context = before_trace._replay_context
+    if context is None:
+        history = [
+            {"role": "user" if t.type == "user_message" else "model", "text": t.content}
+            for t in turns[:last]
+        ]
+        with ORDER_LOCK:
+            context = dict(orders=deepcopy(ORDERS_DB), workspace=deepcopy(settings), history=history)
+    workspace = context["workspace"]
+    mode = "snapshot" if before_trace._replay_context and before_trace.replay_mode != "simulation" else "simulation"
 
     learned_rule = synthesize_guardrail_rule(
         before_trace,
-        company_name=WORKSPACE_STATE["company_name"],
-        policy_docs=WORKSPACE_STATE["policy_docs"],
+        company_name=workspace["company_name"],
+        policy_docs=workspace["policy_docs"],
     )
-    if learned_rule not in WORKSPACE_STATE["learned_guardrails"]:
-        WORKSPACE_STATE["learned_guardrails"].append(learned_rule)
-
-    # Replay exact prompt on patched v2.0 agent
-    reply, steps, outcome = run_live_chatbot_turn(
-        user_message=customer_prompt,
-        company_name=WORKSPACE_STATE["company_name"],
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
-        agent_version="v2.0",
-        history=None,
-        learned_guardrails=WORKSPACE_STATE["learned_guardrails"],
-    )
+    candidates = list(dict.fromkeys([*workspace["learned_guardrails"], learned_rule]))
+    metrics = AgentMetrics()
+    with isolated_orders(context["orders"]):
+        reply, steps, outcome = run_live_chatbot_turn(
+            metrics=metrics,
+            user_message=customer_prompt,
+            company_name=workspace["company_name"],
+            policy_docs=workspace["policy_docs"],
+            expected_behavior=workspace["expected_behavior"],
+            agent_version="v2.0",
+            history=context["history"],
+            learned_guardrails=candidates,
+        )
 
     report = run_evaluation_pipeline(
         steps=steps,
-        policy_docs=WORKSPACE_STATE["policy_docs"],
-        expected_behavior=WORKSPACE_STATE["expected_behavior"],
+        policy_docs=workspace["policy_docs"],
+        expected_behavior=workspace["expected_behavior"],
         outcome_record=outcome,
-        company_name=WORKSPACE_STATE["company_name"],
+        agent_metrics=metrics,
+        company_name=workspace["company_name"],
     )
 
     after_trace = InteractionTrace(
-        id=f"TRC-{random.randint(1050, 9999)}",
-        title=f"Replay Fix: {before_trace.title[:40]}",
+        origin="replay",
+        id=f"TRC-{uuid4().hex}",
+        replay_mode=mode,
+        title=f"Replay ({mode}): {before_trace.title[:40]}",
         customer_name=before_trace.customer_name,
         agent_version="v2.0",
         created_at=datetime.now().strftime("%H:%M:%S"),
@@ -457,48 +650,47 @@ def counterfactual_replay(trace_id: str):
         outcome_record=outcome,
         evaluation=report,
     )
-    TRACES_DB.insert(0, after_trace)
+    after_trace._replay_context = context
 
-    existing_reg = next((t for t in REGRESSION_DB if t.source_trace_id == before_trace.id), None)
-    if existing_reg:
-        existing_reg.status_v2 = "pass" if report.verdict == "solved" else "fail"
-        reg_test = existing_reg
-    else:
-        reg_test = RegressionTest(
-            id=f"REG-{len(REGRESSION_DB) + 1:02d}",
-            source_trace_id=before_trace.id,
-            title=f"Auto-Fix: {before_trace.title}",
-            rule_checked=learned_rule,
-            expected_verdict="solved",
-            status_v1="fail",
-            status_v2="pass" if report.verdict == "solved" else "fail",
-        )
-        REGRESSION_DB.insert(0, reg_test)
+    replay_status = {"solved": "pass", "uncertain": "uncertain"}.get(report.verdict, "fail")
+    if mode == "simulation":
+        replay_status = "uncertain"
+    case = RegressionTest(
+        id=f"REG-{uuid4().hex}",
+        source_trace_id=before_trace.id,
+        title=f"Replay: {before_trace.title}",
+        rule_checked=learned_rule,
+        expected_verdict="solved",
+        status_v2=replay_status,
+    )
+    with store().session(write=True) as db:
+        reg_test = store().save_case(db, case, after_trace)
 
     return CounterfactualReplayResponse(
         before_trace=before_trace,
         after_trace=after_trace,
         learned_rule=learned_rule,
         regression_test=reg_test,
-        active_guardrails=WORKSPACE_STATE["learned_guardrails"],
+        active_guardrails=settings["learned_guardrails"],
     )
 
 
 @app.post("/api/workspace/autoprobe", response_model=AutoProbeResponse)
 def autoprobe_policy():
     """Generate 3 tricky policy-trap prompts from active Policy Docs and run them live on v1.0."""
+    settings = store().settings()
     prompts = generate_redteam_prompts(
-        company_name=WORKSPACE_STATE["company_name"],
-        policy_docs=WORKSPACE_STATE["policy_docs"],
+        company_name=settings["company_name"],
+        policy_docs=settings["policy_docs"],
     )
     results: List[InteractionTrace] = []
     for p in prompts:
-        res = sandbox_chat(
+        res = _run_sandbox(
             SandboxChatRequest(
                 message=p,
                 agent_version="v1.0",
                 customer_name="RedTeam Probe",
-            )
+            ), "probe"
         )
         results.append(res.trace)
     return AutoProbeResponse(generated_prompts=prompts, traces=results)

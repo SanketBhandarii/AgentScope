@@ -14,7 +14,7 @@ export interface TraceStep {
   id: string;
   type: StepType;
   timestamp: string;
-  duration_ms: number;
+  duration_ms: number | null;
   title: string;
   content: string;
   status: 'ok' | 'error' | 'warning' | 'missing';
@@ -57,9 +57,11 @@ export interface EvaluationReport {
     communication: DimensionEval;
   };
   metrics: {
-    latency_ms: number;
-    cost_usd: number;
-    tokens_used: number;
+    latency_ms: number | null;
+    cost_usd: number | null;
+    evaluation_tokens_used: number | null;
+    evaluation_latency_ms: number | null;
+    tokens_used: number | null;
   };
   evidence_chain: EvidenceMismatch[];
   root_cause_fix: RootCauseFix;
@@ -69,7 +71,12 @@ export interface InteractionTrace {
   id: string;
   title: string;
   customer_name: string;
-  agent_version: 'v1.0' | 'v2.0';
+  agent_version: string;
+  suite_id?: string;
+  origin: string;
+  replay_mode?: string;
+  proposed_rule?: string;
+  recorded_at?: string;
   created_at: string;
   steps: TraceStep[];
   outcome_record?: OutcomeRecord | null;
@@ -82,8 +89,8 @@ export interface RegressionTest {
   title: string;
   rule_checked: string;
   expected_verdict: VerdictStatus;
-  status_v1: 'fail' | 'pass';
-  status_v2: 'fail' | 'pass';
+  status_v1: 'fail' | 'pass' | 'unrun' | 'uncertain';
+  status_v2: 'fail' | 'pass' | 'unrun' | 'uncertain';
 }
 
 export interface WorkspaceContext {

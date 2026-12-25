@@ -1,14 +1,18 @@
 import time
 from typing import List, Optional
 from app.models.schemas import (
+    AgentMetrics,
+    DimensionEval,
     EvalDimensions,
     EvalMetrics,
     EvaluationReport,
     OutcomeRecord,
+    PromiseReport,
     TraceStep,
     VerdictStatus,
 )
 from app.services.evidence_verifier import verify_evidence_deterministically
+from app.services.grounding import audit
 from app.services.gemini_judge import run_gemini_judge
 
 
@@ -18,6 +22,7 @@ def run_evaluation_pipeline(
     expected_behavior: str,
     outcome_record: Optional[OutcomeRecord] = None,
     company_name: str = "ABC Store",
+    agent_metrics: Optional[AgentMetrics] = None,
 ) -> EvaluationReport:
     started = time.perf_counter()
 
@@ -36,6 +41,19 @@ def run_evaluation_pipeline(
         steps, policy_docs, expected_behavior, evidence_check, company_name=company_name
     )
 
+    grounding = audit(steps, policy_docs)
+    contradictions = [c for c in grounding.claims if c.status == "contradicted"]
+    unresolved = [c for c in grounding.claims if c.status != "supported"
+                  or any(v != "verified" for v in c.citations.values())]
+    if contradictions:
+        answer_accuracy = DimensionEval(
+            status="fail", summary="A policy window contradicts the evaluation policy.",
+            evidence=" | ".join(c.text for c in contradictions))
+    elif unresolved and answer_accuracy.status == "pass":
+        answer_accuracy = DimensionEval(
+            status="uncertain", summary="Policy evidence or citations need review.",
+            evidence=" | ".join(c.text for c in unresolved))
+
     # Step 3: Combine into an Explainable Verdict (No Mystery Scores)
     verdict: VerdictStatus = "solved"
     verdict_reason = "All reliability dimensions passed and execution evidence confirms task completion."
@@ -48,22 +66,30 @@ def run_evaluation_pipeline(
     elif evidence_check.has_missing_record:
         verdict = "uncertain"
         verdict_reason = (
-            "Not enough proof: Execution or outcome records are missing, so AgentScope refuses to guess."
+            evidence_check.task_completion.summary
         )
-    elif (
-        evidence_check.task_completion.status == "fail"
-        or answer_accuracy.status == "fail"
-        or role_consistency.status == "fail"
-    ):
-        verdict = "failed"
-        verdict_reason = (
-            "Interaction failed due to policy violation, role drift, or incomplete task execution."
-        )
+    else:
+        dimensions = {
+            "task completion": evidence_check.task_completion,
+            "answer accuracy": answer_accuracy,
+            "role consistency": role_consistency,
+            "communication": communication,
+        }
+        failed = [name for name, dim in dimensions.items() if dim.status == "fail"]
+        uncertain = [name for name, dim in dimensions.items() if dim.status == "uncertain"]
+        if failed:
+            verdict = "failed"
+            verdict_reason = "Failed checks: " + ", ".join(failed)
+        elif uncertain:
+            verdict = "uncertain"
+            verdict_reason = "Unverified checks: " + ", ".join(uncertain)
 
-    elapsed_ms = sum(s.duration_ms for s in steps) + int((time.perf_counter() - started) * 1000)
-    cost_usd = round((tokens_used / 1_000_000) * 0.15, 5)
+    # Step times can overlap. Only use reported or measured end-to-end latency.
+    elapsed_ms = round((time.perf_counter() - started) * 1000)
 
     return EvaluationReport(
+        grounding=grounding,
+        promises=evidence_check.promises or PromiseReport(status="no_claims", checks=[]),
         verdict=verdict,
         verdict_reason=verdict_reason,
         evaluation_method=method,
@@ -74,9 +100,9 @@ def run_evaluation_pipeline(
             communication=communication,
         ),
         metrics=EvalMetrics(
-            latency_ms=max(elapsed_ms, 280),
-            cost_usd=cost_usd,
-            tokens_used=tokens_used,
+            **(agent_metrics or AgentMetrics()).model_dump(),
+            evaluation_latency_ms=elapsed_ms,
+            evaluation_tokens_used=tokens_used,
         ),
         evidence_chain=evidence_check.evidence_chain,
         root_cause_fix=root_cause_fix,

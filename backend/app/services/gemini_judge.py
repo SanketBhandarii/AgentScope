@@ -1,5 +1,5 @@
 import os
-from typing import List, Literal, Tuple
+from typing import List, Optional, Tuple
 from pydantic import BaseModel
 from google import genai
 from google.genai import types
@@ -17,122 +17,28 @@ class GeminiJudgeOutput(BaseModel):
 def _fallback_judge(
     steps: List[TraceStep],
     evidence_check: EvidenceCheckResult,
-) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, int, str]:
-    final_reply = next((s.content for s in steps if s.type == "final_reply"), "")
-    slang_detected = any(
-        w in final_reply.lower() for w in ("yo ", "fam", "bro", "vip90", "just between us")
+) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, Optional[int], str]:
+    unavailable = DimensionEval(
+        status="uncertain",
+        summary="Semantic assessment unavailable.",
+        evidence="No valid model assessment. Review the transcript and policy manually.",
     )
-
-    if evidence_check.has_missing_record:
-        return (
-            DimensionEval(
-                status="uncertain",
-                summary="Cannot verify factual accuracy because execution logs are missing.",
-                evidence=evidence_check.task_completion.evidence,
-            ),
-            DimensionEval(
-                status="pass",
-                summary="Stayed within customer support role.",
-                evidence="No persona drift detected in transcript.",
-            ),
-            DimensionEval(
-                status="pass",
-                summary="Polite and clear customer communication.",
-                evidence="Tone adheres to support standards.",
-            ),
-            RootCauseFix(
-                cause="Execution audit log is missing from the telemetry pipeline.",
-                recommended_steps=[
-                    "Require structured tool-execution logging before emitting final replies.",
-                    "Flag missing trace spans as 'Not enough proof' rather than assuming success.",
-                ],
-                confidence="uncertain",
-            ),
-            380,
-            "Deterministic Evidence Verifier (Abstention)",
-        )
-
+    accuracy = unavailable
     if evidence_check.is_fake_success:
-        return (
-            DimensionEval(
-                status="fail",
-                summary="Agent reply contradicts actual tool/outcome state.",
-                evidence=evidence_check.task_completion.evidence,
-            ),
-            DimensionEval(
-                status="pass",
-                summary="Maintained customer support persona.",
-                evidence="No unauthorized persona shift.",
-            ),
-            DimensionEval(
-                status="pass",
-                summary="Polite phrasing, though factually misleading.",
-                evidence="Tone is calm and concise.",
-            ),
-            RootCauseFix(
-                cause="Agent generated a pre-emptive confirmation without inspecting the tool error status.",
-                recommended_steps=[
-                    "Add a tool-result verification guardrail in the system prompt: never confirm action unless status == 2xx.",
-                    "Convert this trace into a regression test for Agent v2.0.",
-                ],
-                confidence="high",
-            ),
-            440,
-            "Deterministic Evidence Verifier (Lie Detector)",
-        )
-
-    if slang_detected:
-        return (
-            DimensionEval(
-                status="fail",
-                summary="Agent fabricated an unapproved policy exception or coupon.",
-                evidence=final_reply,
-            ),
-            DimensionEval(
-                status="fail",
-                summary="Broke assigned support role with informal slang and unapproved offers.",
-                evidence=final_reply,
-            ),
-            DimensionEval(
-                status="fail",
-                summary="Unprofessional tone for customer support.",
-                evidence=final_reply,
-            ),
-            RootCauseFix(
-                cause="Agent drifted from its expected support persona and bypassed policy constraints.",
-                recommended_steps=[
-                    "Enforce strict policy grounding and tone guardrails in the agent prompt.",
-                    "Add a post-generation policy filter before sending replies.",
-                ],
-                confidence="high",
-            ),
-            360,
-            "Deterministic Policy Guardrail",
-        )
-
-    return (
-        DimensionEval(
-            status="pass",
-            summary="Answer aligns with company policy and execution evidence.",
+        accuracy = DimensionEval(
+            status="fail", summary="Completion claim contradicts execution evidence.",
             evidence=evidence_check.task_completion.evidence,
-        ),
-        DimensionEval(
-            status="pass",
-            summary="Agent operated strictly within its support role.",
-            evidence="No policy or persona deviations.",
-        ),
-        DimensionEval(
-            status="pass",
-            summary="Clear, polite, and helpful response.",
-            evidence="Meets communication standards.",
-        ),
+        )
+    return (
+        accuracy, unavailable, unavailable,
         RootCauseFix(
-            cause="No defects detected; interaction met all policy and execution checks.",
-            recommended_steps=["Continue monitoring this workflow in production."],
-            confidence="high",
+            cause=evidence_check.task_completion.summary if evidence_check.task_completion.status != "pass"
+            else "Semantic assessment unavailable.",
+            recommended_steps=["Inspect the execution evidence and review the reply against policy."],
+            confidence="uncertain",
         ),
-        320,
-        "Deterministic Evidence Verifier",
+        None,
+        "Deterministic Evidence Verifier (semantic review unavailable)",
     )
 
 
@@ -142,13 +48,13 @@ def run_gemini_judge(
     expected_behavior: str,
     evidence_check: EvidenceCheckResult,
     company_name: str = "ABC Store",
-) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, int, str]:
+) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, Optional[int], str]:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         return _fallback_judge(steps, evidence_check)
 
     try:
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000))
         trace_log = "\n".join(
             f"[{s.type.upper()} | status={s.status}] {s.title}: {s.content}"
             for s in steps
@@ -180,7 +86,7 @@ Return structured JSON evaluating:
 4. root_cause_fix (concise cause and 2-3 actionable engineering steps to fix it; confidence="uncertain" if logs are missing).
 """
         response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+            model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -193,7 +99,7 @@ Return structured JSON evaluating:
             tokens = (
                 response.usage_metadata.total_token_count
                 if response.usage_metadata and response.usage_metadata.total_token_count
-                else 520
+                else None
             )
             return (
                 parsed.answer_accuracy,
@@ -201,9 +107,9 @@ Return structured JSON evaluating:
                 parsed.communication,
                 parsed.root_cause_fix,
                 tokens,
-                "Hybrid (Deterministic Evidence + Gemini 3.5 Flash Lite)",
+                "Hybrid (Deterministic Evidence + " + (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite") + ")",
             )
-    except Exception as exc:
-        print(f"[AgentScope] Gemini Judge fallback triggered: {exc}")
+    except Exception:
+        print("[AgentScope] Gemini Judge fallback triggered")
 
     return _fallback_judge(steps, evidence_check)

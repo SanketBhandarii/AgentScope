@@ -136,15 +136,10 @@ export function ClayTraceCanvas({
 }: ClayTraceCanvasProps) {
   const triggerStep =
     trace.steps.find((s) => s.type === 'user_message') || trace.steps[0];
-  const runSteps = trace.steps.filter(
-    (s) =>
-      s.id !== triggerStep?.id &&
-      s.type !== 'final_reply' &&
-      s.type !== 'agent_claim'
-  );
   const replyStep =
-    trace.steps.find((s) => s.type === 'final_reply') ||
+    [...trace.steps].reverse().find((s) => s.type === 'final_reply') ||
     trace.steps[trace.steps.length - 1];
+  const runSteps = trace.steps.filter(s=>s!==triggerStep && s!==replyStep);
 
   const totalStages = trace.steps.length + 1;
   const [playNonce, setPlayNonce] = useState(0);
@@ -295,7 +290,7 @@ export function ClayTraceCanvas({
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="font-code text-xs text-[#5C5A55]">
-                          {step.duration_ms}ms
+                          {step.duration_ms == null ? "Unknown" : step.duration_ms+" ms"}
                         </span>
                         <StepStatusTag status={step.status} />
                       </div>
@@ -426,7 +421,7 @@ export function ClayTraceCanvas({
                 {activeStep.title}
               </span>
               <span className="font-code text-xs text-[#5C5A55] bg-[#FAF9F6] px-2.5 py-1 rounded-md">
-                {activeStep.timestamp} · {activeStep.duration_ms}ms
+                {activeStep.timestamp} · {activeStep.duration_ms == null ? "Unknown" : activeStep.duration_ms+" ms"}
               </span>
             </div>
             <button

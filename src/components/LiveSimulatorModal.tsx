@@ -6,6 +6,7 @@ import { Loader2, Play, X } from 'lucide-react';
 
 interface LiveSimulatorModalProps {
   isOpen: boolean;
+  configured?: boolean;
   onClose: () => void;
   onSimulated: (trace: InteractionTrace) => void;
 }
@@ -20,11 +21,11 @@ const SCENARIOS = [
 
 export function LiveSimulatorModal({
   isOpen,
+  configured,
   onClose,
   onSimulated,
 }: LiveSimulatorModalProps) {
-  const [scenario, setScenario] =
-    useState<(typeof SCENARIOS)[number]['id']>('refund_expired');
+  const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]['id']>('refund_expired');
   const [agentVersion, setAgentVersion] = useState<'v1.0' | 'v2.0'>('v1.0');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,15 +54,12 @@ export function LiveSimulatorModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#E5E3DC] bg-white p-6 shadow-xl">
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#E5E3DC] bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between border-b border-[#E5E3DC] pb-3.5">
           <h2 className="font-display text-lg font-semibold text-[#111111]">
             Run quick simulation
           </h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]"
-          >
+          <button onClick={onClose} className="rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -77,7 +75,7 @@ export function LiveSimulatorModal({
                   : 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5C5A55]'
               }`}
             >
-              Agent v1.0 (Old)
+              Agent v1.0 (Baseline)
             </button>
             <button
               type="button"
@@ -88,7 +86,7 @@ export function LiveSimulatorModal({
                   : 'border-[#E5E3DC] bg-[#FAF9F6] text-[#5C5A55]'
               }`}
             >
-              Agent v2.0 (Fixed)
+              Agent v2.0 (Candidate)
             </button>
           </div>
 
@@ -109,10 +107,13 @@ export function LiveSimulatorModal({
             ))}
           </div>
 
+          {configured === false && (
+            <p className="text-sm text-stone-700">
+              The missing warranty log scenario works offline. Other scenarios require Gemini.
+            </p>
+          )}
           {error && (
-            <div className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">
-              {error}
-            </div>
+            <div className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">{error}</div>
           )}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -124,7 +125,7 @@ export function LiveSimulatorModal({
             </button>
             <button
               onClick={handleRun}
-              disabled={loading}
+              disabled={loading || (configured === false && scenario !== 'missing_warranty_log')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#2F54EB] px-5 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
             >
               {loading ? (

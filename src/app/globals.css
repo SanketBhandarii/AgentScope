@@ -95,3 +95,16 @@ body {
 .react-flow__node {
   font-family: var(--font-body), sans-serif;
 }
+
+/* Let long trace IDs and serialized tool names wrap on small screens. */
+main {min-width: 0; overflow-wrap: anywhere;}
+:focus-visible {outline: 3px solid #2f54eb; outline-offset: 3px;}
+@media (max-width: 640px) {
+  main section {min-width: 0;}
+  main pre {max-width:100%; overflow-x:auto;}
+  input, textarea, select, .audit input, .audit select, .audit textarea {font-size:16px;}
+  .audit button, .audit select {min-height: 40px;}
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important;}
+}

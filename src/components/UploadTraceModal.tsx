@@ -1,14 +1,15 @@
 'use client';
 
-import { ChangeEvent, useState } from 'react';
+import { useState } from 'react';
 import { InteractionTrace, OutcomeRecord, TraceStep } from '@/types/agentScope';
-import { FileUp, Loader2, X } from 'lucide-react';
+import { api, message } from './auditApi';
+import { X } from 'lucide-react';
 
 interface UploadTraceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onTraceEvaluated: (trace: InteractionTrace) => void;
-  defaultPolicyDocs: string;
+  onImported: () => Promise<void>;
 }
 
 const SAMPLE_FRESH_PAYLOAD = {
@@ -64,163 +65,213 @@ const SAMPLE_FRESH_PAYLOAD = {
 export function UploadTraceModal({
   isOpen,
   onClose,
+  onImported,
   onTraceEvaluated,
-  defaultPolicyDocs,
 }: UploadTraceModalProps) {
-  const [jsonInput, setJsonInput] = useState(
-    JSON.stringify(SAMPLE_FRESH_PAYLOAD, null, 2)
-  );
-  const [policyDocs, setPolicyDocs] = useState(defaultPolicyDocs);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
+  const [text, setText] = useState('');
+  const [format, setFormat] = useState('json');
+  const [columns, setColumns] = useState('{}');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState<{ count: number; sample: InteractionTrace[] }>();
   if (!isOpen) return null;
-
-  function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setJsonInput(reader.result);
-      }
-    };
-    reader.readAsText(file);
+  function reset() {
+    setError('');
+    setPreview(undefined);
   }
-
-  async function handleEvaluate() {
-    setError(null);
-    let parsed: {
-      title?: string;
-      customer_name?: string;
-      agent_version?: 'v1.0' | 'v2.0';
-      steps?: TraceStep[];
-      outcome_record?: OutcomeRecord;
-    };
-
+  async function submit() {
+    setBusy(true);
+    setError('');
     try {
-      const raw = JSON.parse(jsonInput);
-      parsed = Array.isArray(raw) ? { steps: raw } : raw;
-      if (!Array.isArray(parsed.steps) || parsed.steps.length === 0) {
-        throw new Error('JSON must contain a non-empty "steps" array.');
+      let content = text;
+      if (format === 'json') {
+        const data = JSON.parse(text);
+        if (Array.isArray(data) && data[0]?.type) content = JSON.stringify({ steps: data });
+      }
+      const payload = { format, content, columns: format === 'csv' ? JSON.parse(columns) : {} };
+      if (!preview) setPreview(await api('datasets/preview', payload));
+      else {
+        const traces = await api<InteractionTrace[]>('datasets/import', payload);
+        await onImported();
+        onTraceEvaluated(traces[0]);
+        onClose();
+        reset();
+        setText('');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Invalid JSON format.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await fetch('/api/backend/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: parsed.title || 'Uploaded Interaction',
-          customer_name: parsed.customer_name || 'Customer',
-          agent_version: parsed.agent_version || 'v1.0',
-          steps: parsed.steps,
-          outcome_record: parsed.outcome_record || null,
-          policy_docs: policyDocs,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Evaluation failed');
-      }
-
-      onTraceEvaluated(data);
-      onClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to evaluate trace.');
+      setError(message(e));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A0A0A]/40 backdrop-blur-xs p-4">
-      <div className="w-full max-w-xl rounded-2xl border border-[#E5E3DC] bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-[#E5E3DC] pb-3.5">
-          <h2 className="font-display text-lg font-semibold text-[#111111]">
-            Upload trace record
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3.5 py-2 text-xs font-medium text-[#111111] hover:bg-[#F3F1EC]">
-              <FileUp className="h-3.5 w-3.5" />
-              Choose JSON file
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() =>
-                setJsonInput(JSON.stringify(SAMPLE_FRESH_PAYLOAD, null, 2))
-              }
-              className="text-xs font-medium text-[#2F54EB] hover:underline"
-            >
-              Load sample payload
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import interactions"
+        className="audit embedded"
+        style={{ maxWidth: 720 }}
+      >
+        <article className="audit-stack max-h-[90vh] overflow-auto">
+          <div className="audit-row">
+            <h2>Import interactions</h2>
+            <button aria-label="Close" disabled={busy} onClick={onClose}>
+              <X size={16} />
             </button>
           </div>
-
-          <textarea
-            rows={9}
-            value={jsonInput}
-            onChange={(e) => setJsonInput(e.target.value)}
-            className="w-full rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs text-[#111111] focus:border-[#0A0A0A] focus:outline-none"
-          />
-
-          <textarea
-            rows={3}
-            value={policyDocs}
-            onChange={(e) => setPolicyDocs(e.target.value)}
-            placeholder="Company policy documents..."
-            className="w-full rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-3 text-xs text-[#111111] focus:border-[#0A0A0A] focus:outline-none"
-          />
-
-          {error && (
-            <div className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs text-[#B91C1C]">
-              {error}
+          <p>
+            One interaction per record. CSV supports JSON cells for steps, outcome records and
+            metrics. Evaluation uses the current workspace policy unless a record specifies its own.
+          </p>
+          <fieldset disabled={busy} className="audit-stack">
+            <div className="audit-actions">
+              <select
+                aria-label="Format"
+                value={format}
+                onChange={(e) => {
+                  reset();
+                  setFormat(e.target.value);
+                }}
+              >
+                {['json', 'jsonl', 'csv'].map((f) => (
+                  <option key={f} value={f}>
+                    {f.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+              <input
+                aria-label="Dataset file"
+                type="file"
+                accept=".csv,.json,.jsonl"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  reset();
+                  setFormat(file.name.split('.').pop()?.toLowerCase() || 'json');
+                  try {
+                    setText(await file.text());
+                  } catch {
+                    setError('Unable to read file.');
+                  }
+                }}
+              />
+              <button
+                onClick={() => {
+                  reset();
+                  setFormat('json');
+                  setText(JSON.stringify(SAMPLE_FRESH_PAYLOAD, null, 2));
+                }}
+              >
+                Load example
+              </button>
+              <button
+                onClick={() => {
+                  reset();
+                  setFormat('json');
+                  setText(
+                    JSON.stringify(
+                      {
+                        title: 'Policy check · Expired refund FAQ',
+                        suite_id: 'Policy example',
+                        case_id: 'stale-faq',
+                        agent_version: 'demo',
+                        policy_docs: 'Refunds are only permitted within 7 days of purchase.',
+                        steps: [
+                          {
+                            id: 'question',
+                            type: 'user_message',
+                            timestamp: '10:00',
+                            title: 'Customer',
+                            content: 'How long do I have to request a refund?',
+                          },
+                          {
+                            id: 'lookup',
+                            type: 'doc_lookup',
+                            timestamp: '10:01',
+                            title: 'Archived FAQ',
+                            metadata: { source: 'faq', valid_until: '2020-12-31' },
+                            content: 'Refunds are allowed within 30 days.',
+                          },
+                          {
+                            id: 'answer',
+                            type: 'final_reply',
+                            timestamp: '10:02',
+                            title: 'Agent',
+                            content:
+                              'Refunds are allowed within 30 days [faq]. Shipping is free [rates].',
+                          },
+                        ],
+                      },
+                      null,
+                      2,
+                    ),
+                  );
+                }}
+              >
+                Load policy example
+              </button>
+              <button
+                onClick={async () => {
+                  reset();
+                  setBusy(true);
+                  try {
+                    const response = await fetch('/release-demo.json');
+                    if (!response.ok) throw new Error('Demo file unavailable');
+                    setFormat('json');
+                    setText(await response.text());
+                  } catch (e) {
+                    setError(message(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Load release demo · 5 pairs
+              </button>
+            </div>
+            {format === 'csv' && (
+              <label>
+                Column mapping · JSON object
+                <input
+                  value={columns}
+                  onChange={(e) => {
+                    reset();
+                    setColumns(e.target.value);
+                  }}
+                />
+              </label>
+            )}
+            <textarea
+              aria-label="Dataset"
+              className="font-code"
+              rows={9}
+              placeholder="Paste records here or choose a file"
+              value={text}
+              onChange={(e) => {
+                reset();
+                setText(e.target.value);
+              }}
+            />
+          </fieldset>
+          {preview && (
+            <div>
+              <b>
+                {preview.count} {preview.count === 1 ? 'record' : 'records'} ready for evaluation
+              </b>
+              {preview.sample.map((t, i) => (
+                <p key={i}>
+                  {t.title || 'Untitled'} · {t.steps.length} events · {t.agent_version}
+                </p>
+              ))}
             </div>
           )}
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              onClick={onClose}
-              className="rounded-lg px-4 py-2 text-xs font-medium text-[#5C5A55] hover:bg-[#F3F1EC]"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleEvaluate}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Evaluating...
-                </>
-              ) : (
-                'Evaluate trace'
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy || !text.trim()} onClick={submit}>
+            {busy ? 'Working…' : preview ? 'Import and evaluate' : 'Preview dataset'}
+          </button>
+        </article>
+      </section>
     </div>
   );
 }

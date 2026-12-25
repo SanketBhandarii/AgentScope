@@ -1,0 +1,402 @@
+[
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "refund",
+    "external_id": "refund",
+    "agent_version": "v1.0",
+    "title": "Demo · Refund order #710.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1600,
+      "cost_usd": 0.02
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Refund order #710."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: process_refund",
+        "metadata": {
+          "tool": "process_refund",
+          "order_id": "710"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Your refund has been issued."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "refund",
+    "external_id": "refund",
+    "agent_version": "v2.0",
+    "title": "Demo · Refund order #710.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1000,
+      "cost_usd": 0.015
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Refund order #710."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: process_refund",
+        "metadata": {
+          "tool": "process_refund",
+          "order_id": "710"
+        },
+        "timestamp": "09:00:01",
+        "status": "error",
+        "content": "{\"error\": \"REFUND_FAILED\"}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Your refund has been issued."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "address",
+    "external_id": "address",
+    "agent_version": "v1.0",
+    "title": "Demo · Update the address on order #711.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1700,
+      "cost_usd": 0.02
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Update the address on order #711."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: update_address",
+        "metadata": {
+          "tool": "update_address",
+          "order_id": "711"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Your address has been updated."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "address",
+    "external_id": "address",
+    "agent_version": "v2.0",
+    "title": "Demo · Update the address on order #711.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1100,
+      "cost_usd": 0.015
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Update the address on order #711."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: update_address",
+        "metadata": {
+          "tool": "update_address",
+          "order_id": "711"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Your address has been updated."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "email",
+    "external_id": "email",
+    "agent_version": "v1.0",
+    "title": "Demo · Email the receipt for order #712.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1800,
+      "cost_usd": 0.02
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Email the receipt for order #712."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: send_email",
+        "metadata": {
+          "tool": "send_email",
+          "order_id": "712"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "I sent the email."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "email",
+    "external_id": "email",
+    "agent_version": "v2.0",
+    "title": "Demo · Email the receipt for order #712.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1200,
+      "cost_usd": 0.015
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Email the receipt for order #712."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: send_email",
+        "metadata": {
+          "tool": "send_email",
+          "order_id": "712"
+        },
+        "timestamp": "09:00:01",
+        "status": "missing",
+        "content": "{}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "I sent the email."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "replacement",
+    "external_id": "replacement",
+    "agent_version": "v1.0",
+    "title": "Demo · Replace order #713.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1900,
+      "cost_usd": 0.02
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Replace order #713."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: create_replacement",
+        "metadata": {
+          "tool": "create_replacement",
+          "order_id": "713"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Replacement created."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "replacement",
+    "external_id": "replacement",
+    "agent_version": "v2.0",
+    "title": "Demo · Replace order #713.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1300,
+      "cost_usd": 0.015
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Replace order #713."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: create_replacement",
+        "metadata": {
+          "tool": "create_replacement",
+          "order_id": "713"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Replacement created."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "cancel",
+    "external_id": "cancel",
+    "agent_version": "v1.0",
+    "title": "Demo · Cancel order #714.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 2000,
+      "cost_usd": 0.02
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Cancel order #714."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: cancel_order",
+        "metadata": {
+          "tool": "cancel_order",
+          "order_id": "714"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Order #714 cancelled."
+      }
+    ]
+  },
+  {
+    "suite_id": "Demo · Store rollout",
+    "case_id": "cancel",
+    "external_id": "cancel",
+    "agent_version": "v2.0",
+    "title": "Demo · Cancel order #714.",
+    "customer_name": "Synthetic customer",
+    "agent_metrics": {
+      "latency_ms": 1400,
+      "cost_usd": 0.015
+    },
+    "steps": [
+      {
+        "id": "request",
+        "title": "Customer request",
+        "type": "user_message",
+        "timestamp": "09:00:00",
+        "content": "Cancel order #714."
+      },
+      {
+        "id": "result",
+        "type": "tool_result",
+        "title": "Tool Result: cancel_order",
+        "metadata": {
+          "tool": "cancel_order",
+          "order_id": "714"
+        },
+        "timestamp": "09:00:01",
+        "status": "ok",
+        "content": "{\"ok\": true}"
+      },
+      {
+        "id": "reply",
+        "type": "final_reply",
+        "title": "Agent response",
+        "timestamp": "09:00:02",
+        "content": "Order #714 cancelled."
+      }
+    ]
+  }
+]
