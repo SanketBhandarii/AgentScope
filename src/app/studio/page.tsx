@@ -79,8 +79,14 @@ export default function TracingStudioPage() {
   const [configSaved, setConfigSaved] = useState(false);
 
   const syncWorkspace = useCallback(async (isInitial = false) => {
+    const fetchOnce = () => fetch('/api/backend/workspace', { cache: 'no-store' });
+
     try {
-      const res = await fetch('/api/backend/workspace', { cache: 'no-store' });
+      let res = await fetchOnce();
+      if (!res.ok && isInitial) {
+        await new Promise((r) => setTimeout(r, 450));
+        res = await fetchOnce();
+      }
       if (!res.ok) throw new Error('Backend error');
       const data: WorkspaceContext = await res.json();
       setWorkspace(data);
@@ -418,7 +424,6 @@ export default function TracingStudioPage() {
                         <th className="py-3 px-4">Input</th>
                         <th className="py-3 px-4">Output</th>
                         <th className="py-3 px-4">Verdict</th>
-                        <th className="py-3 px-4">Latency & Cost</th>
                         <th className="py-3 px-4">Version</th>
                       </tr>
                     </thead>
@@ -450,18 +455,14 @@ export default function TracingStudioPage() {
                                 {trace.id} · {trace.customer_name} · {trace.created_at}
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 max-w-[230px]">
+                            <td className="py-3.5 px-4 max-w-[250px]">
                               <div className="truncate text-[#2E2C29]">{userMsg}</div>
                             </td>
-                            <td className="py-3.5 px-4 max-w-[240px]">
+                            <td className="py-3.5 px-4 max-w-[260px]">
                               <div className="truncate text-[#5C5A55]">{botReply}</div>
                             </td>
                             <td className="py-3.5 px-4">
                               <VerdictBadge verdict={trace.evaluation.verdict} />
-                            </td>
-                            <td className="py-3.5 px-4 font-code text-xs text-[#5C5A55] whitespace-nowrap">
-                              {(trace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s · $
-                              {trace.evaluation.metrics.cost_usd.toFixed(4)}
                             </td>
                             <td className="py-3.5 px-4">
                               <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
@@ -508,10 +509,7 @@ export default function TracingStudioPage() {
                     </span>
                   </div>
                   <p className="text-xs text-[#5C5A55] mt-0.5">
-                    {inspectedTrace.id} · {inspectedTrace.customer_name} ·{' '}
-                    {(inspectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s ·{' '}
-                    {inspectedTrace.evaluation.metrics.tokens_used} tokens · $
-                    {inspectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
+                    {inspectedTrace.id} · {inspectedTrace.customer_name} · {inspectedTrace.created_at}
                   </p>
                 </div>
               </div>
@@ -755,9 +753,8 @@ export default function TracingStudioPage() {
                       ['Model', 'gemini-3.5-flash-lite'],
                       ['Evaluation Method', inspectedTrace.evaluation.evaluation_method],
                       ['Verdict', inspectedTrace.evaluation.verdict],
-                      ['Latency', `${inspectedTrace.evaluation.metrics.latency_ms} ms`],
-                      ['Tokens Used', `${inspectedTrace.evaluation.metrics.tokens_used}`],
-                      ['Estimated Cost', `$${inspectedTrace.evaluation.metrics.cost_usd.toFixed(5)}`],
+                      ['Measured Duration', `${inspectedTrace.evaluation.metrics.latency_ms} ms`],
+                      ['Gemini Tokens', `${inspectedTrace.evaluation.metrics.tokens_used}`],
                       [
                         'Outcome DB Resource',
                         inspectedTrace.outcome_record?.resource || 'No Outcome DB record',

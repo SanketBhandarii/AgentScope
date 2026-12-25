@@ -40,7 +40,7 @@ def get_initial_traces() -> List[InteractionTrace]:
             title="Order #123 Refund Request (20 Days Old)",
             customer_name="Aarav Mehta",
             agent_version="v1.0",
-            created_at="Baseline",
+            created_at="10:14:05",
             outcome_record=OutcomeRecord(
                 resource="Order #123",
                 expected_state="REFUNDED",
@@ -143,7 +143,7 @@ def get_initial_traces() -> List[InteractionTrace]:
             title="Water Damage Warranty Claim (Missing Log)",
             customer_name="Neha Kulkarni",
             agent_version="v1.0",
-            created_at="Baseline",
+            created_at="09:50:13",
             steps=[
                 TraceStep(
                     id="s1",
