@@ -38,7 +38,7 @@ export function VerdictBadge({ verdict, size = 'sm' }: VerdictBadgeProps) {
 
   return (
     <span
-      className={`inline-flex items-center rounded-full font-medium ${cfg.bg} ${cfg.text} ${
+      className={`inline-flex shrink-0 whitespace-nowrap items-center rounded-full font-medium ${cfg.bg} ${cfg.text} ${
         size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-xs'
       }`}
     >
