@@ -65,10 +65,9 @@ export default function TracingStudioPage() {
   const [backendError, setBackendError] = useState(false);
   const [copiedSdk, setCopiedSdk] = useState(false);
 
-  // Unique feature states: Counterfactual Time-Travel Replay & Policy Red-Teaming
+  // Counterfactual Time-Travel Replay state
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [replayProof, setReplayProof] = useState<Record<string, CounterfactualReplayResponse>>({});
-  const [redTeaming, setRedTeaming] = useState(false);
 
   // Dynamic Company Setup Editor
   const [companyName, setCompanyName] = useState('');
@@ -193,19 +192,6 @@ export default function TracingStudioPage() {
       setWorkspace(updated);
       setTraces(updated.traces);
       setInspectedId(null);
-    }
-  }
-
-  async function handleAutoProbe() {
-    if (redTeaming) return;
-    setRedTeaming(true);
-    try {
-      const res = await fetch('/api/backend/workspace/autoprobe', { method: 'POST' });
-      if (res.ok) {
-        await syncWorkspace(false);
-      }
-    } finally {
-      setRedTeaming(false);
     }
   }
 
@@ -344,20 +330,6 @@ export default function TracingStudioPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleAutoProbe}
-                  disabled={redTeaming}
-                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-3.5 py-2 text-xs font-semibold text-[#2F54EB] hover:bg-[#E0E7FF] disabled:opacity-60"
-                >
-                  {redTeaming ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5" />
-                  )}
-                  {redTeaming ? 'Running 3 Red-Team Probes...' : 'Auto Red-Team Policy (Gemini)'}
-                </button>
-
                 {traces.length > 0 && (
                   <button
                     type="button"
@@ -411,7 +383,7 @@ export default function TracingStudioPage() {
                     No audited runs yet
                   </p>
                   <p className="text-sm text-[#5C5A55]">
-                    Chat in the Live Chatbot, click Auto Red-Team Policy, or Simulate an interaction to trace it live.
+                    Chat in the Live Chatbot, Upload a trace, or click Simulate to trace an interaction live.
                   </p>
                 </div>
               ) : (
@@ -424,6 +396,7 @@ export default function TracingStudioPage() {
                         <th className="py-3 px-4">Input</th>
                         <th className="py-3 px-4">Output</th>
                         <th className="py-3 px-4">Verdict</th>
+                        <th className="py-3 px-4">Duration</th>
                         <th className="py-3 px-4">Version</th>
                       </tr>
                     </thead>
@@ -455,14 +428,17 @@ export default function TracingStudioPage() {
                                 {trace.id} · {trace.customer_name} · {trace.created_at}
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 max-w-[250px]">
+                            <td className="py-3.5 px-4 max-w-[240px]">
                               <div className="truncate text-[#2E2C29]">{userMsg}</div>
                             </td>
-                            <td className="py-3.5 px-4 max-w-[260px]">
+                            <td className="py-3.5 px-4 max-w-[250px]">
                               <div className="truncate text-[#5C5A55]">{botReply}</div>
                             </td>
                             <td className="py-3.5 px-4">
                               <VerdictBadge verdict={trace.evaluation.verdict} />
+                            </td>
+                            <td className="py-3.5 px-4 font-code text-xs text-[#5C5A55] whitespace-nowrap">
+                              {(trace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
                             </td>
                             <td className="py-3.5 px-4">
                               <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
@@ -509,7 +485,8 @@ export default function TracingStudioPage() {
                     </span>
                   </div>
                   <p className="text-xs text-[#5C5A55] mt-0.5">
-                    {inspectedTrace.id} · {inspectedTrace.customer_name} · {inspectedTrace.created_at}
+                    {inspectedTrace.id} · {inspectedTrace.customer_name} · {inspectedTrace.created_at} ·{' '}
+                    {(inspectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
                   </p>
                 </div>
               </div>
