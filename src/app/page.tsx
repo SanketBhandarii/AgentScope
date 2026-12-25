@@ -163,6 +163,7 @@ export default function ClayLandingPage() {
                   trace={heroTrace}
                   selectedStepId={selectedStepId}
                   onSelectStep={(id) => setSelectedStepId(id)}
+                  autoPlay={false}
                 />
               ) : (
                 <div className="p-12 text-center text-sm text-[#5C5A55]">

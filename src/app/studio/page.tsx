@@ -261,7 +261,7 @@ export default function TracingStudioPage() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search traces..."
-                      className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2.5 text-sm focus:border-[#111111] focus:outline-none"
                     />
                   </div>
                   <select
@@ -289,10 +289,10 @@ export default function TracingStudioPage() {
                           setSelectedId(trace.id);
                           setSelectedStepId('');
                         }}
-                        className={`cursor-pointer w-full text-left bg-white rounded-xl p-4 transition-all ${
+                        className={`cursor-pointer w-full text-left rounded-xl p-4 transition-all ${
                           isSelected
-                            ? 'ring-2 ring-[#2F54EB] shadow-sm'
-                            : 'border border-[#E5E3DC] hover:border-[#D1CEC5] hover:shadow-xs'
+                            ? 'bg-white border border-[#111111] shadow-md'
+                            : 'bg-white border border-[#E5E3DC] hover:border-[#D1CEC5] hover:shadow-xs'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
