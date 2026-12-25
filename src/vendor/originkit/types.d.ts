@@ -1,3 +1,37 @@
+declare module '@/vendor/originkit/tincture-slosh.mjs' {
+  import type { CSSProperties, ComponentType } from 'react';
+  const TinctureSlosh: ComponentType<{
+    link?: string;
+    label?: string;
+    background?: string;
+    textColor?: string;
+    buttonWidth?: number;
+    buttonHeight?: number;
+    radius?: number;
+    fade?: number;
+    font?: { fontFamily?: string; fontWeight?: number };
+    colors?: {
+      mode?: 'mono' | 'gradient';
+      dye?: string;
+      dyes?: string[];
+      base?: string;
+    };
+    reflection?: { intensity?: number; distance?: number; blur?: number };
+    advanced?: {
+      depth?: number;
+      gloss?: number;
+      refraction?: number;
+      gradientSpan?: number;
+      detail?: number;
+      waveSpeed?: number;
+      vignette?: number;
+    };
+    onClick?: () => void;
+    style?: CSSProperties;
+  }>;
+  export default TinctureSlosh;
+}
+
 declare module '@/vendor/originkit/plush-tile.mjs' {
   import type { CSSProperties, ComponentType } from 'react';
   const PlushTile: ComponentType<{
