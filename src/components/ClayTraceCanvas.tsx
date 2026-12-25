@@ -121,7 +121,7 @@ function StepStatusTag({ status }: { status: TraceStep['status'] }) {
     );
   }
   return (
-    <span className="rounded-full bg-[#F2F7D6] px-2.5 py-0.5 text-[11px] font-semibold text-[#3F520A]">
+    <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
       Done
     </span>
   );
@@ -373,7 +373,7 @@ export function ClayTraceCanvas({
                 ? 'border-[#FCA5A5] bg-[#FEF2F2]'
                 : isUncertain
                   ? 'border-[#FCD34D] bg-[#FFFBEB]'
-                  : 'border-[#BBF7D0] bg-[#F2F7D6]/75'
+                  : 'border-[#86EFAC] bg-[#ECFDF5]'
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-2">

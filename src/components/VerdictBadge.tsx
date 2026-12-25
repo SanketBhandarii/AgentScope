@@ -13,8 +13,8 @@ const VERDICT_CONFIG: Record<
 > = {
   solved: {
     label: 'Solved',
-    bg: 'bg-[#F2F7D6]',
-    text: 'text-[#3F520A]',
+    bg: 'bg-[#DCFCE7]',
+    text: 'text-[#15803D]',
   },
   fake_success: {
     label: 'Fake success',

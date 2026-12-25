@@ -347,7 +347,7 @@ export default function TracingStudioPage() {
                       className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
                         ev.mismatch
                           ? 'border-[#FCA5A5] bg-[#FEF2F2]'
-                          : 'border-[#BBF7D0] bg-[#F2F7D6]/60'
+                          : 'border-[#86EFAC] bg-[#ECFDF5]'
                       }`}
                     >
                       <div>
@@ -382,7 +382,7 @@ export default function TracingStudioPage() {
                       const isPass = dim.status === 'pass';
                       const isUncertain = dim.status === 'uncertain';
                       const cardStyle = isPass
-                        ? 'bg-[#F2F7D6]/55 border-[#86EFAC]'
+                        ? 'bg-[#ECFDF5] border-[#86EFAC]'
                         : isUncertain
                           ? 'bg-[#FFFBEB] border-[#FCD34D]'
                           : 'bg-[#FEF2F2] border-[#FCA5A5]';
@@ -439,7 +439,7 @@ export default function TracingStudioPage() {
                   25% pass
                 </div>
               </div>
-              <div className="rounded-xl border border-[#86EFAC] bg-[#F2F7D6]/50 p-5">
+              <div className="rounded-xl border border-[#86EFAC] bg-[#ECFDF5] p-5">
                 <div className="text-sm text-[#15803D] font-medium">Agent v2.0</div>
                 <div className="mt-1 font-display text-3xl font-semibold text-[#15803D]">
                   100% pass
