@@ -144,13 +144,10 @@ export default function ClayLandingPage() {
           {/* Hero Interactive Workflow Canvas (Oat Outer Container) */}
           <div className="max-w-6xl mx-auto bg-[#F3F1EC] border border-[#E5E3DC] rounded-[24px] p-6 lg:p-8">
             <div className="bg-[#FAF9F6] border border-[#E5E3DC] rounded-[16px] overflow-hidden shadow-sm">
-              <div className="bg-white border-b border-[#E5E3DC] px-4 py-3 flex items-center justify-between">
+              <div className="bg-white border-b border-[#E5E3DC] px-5 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                  <span className="ml-2 text-[12px] font-medium text-[#5C5A55]">
-                    {heroTrace ? `${heroTrace.id} · ${heroTrace.title}` : 'Live Trace Audit · Ready'}
+                  <span className="text-[14px] font-medium text-[#111111]">
+                    {heroTrace ? `${heroTrace.id} · ${heroTrace.title}` : 'Live Trace Audit'}
                   </span>
                 </div>
                 <Link

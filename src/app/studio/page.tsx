@@ -10,7 +10,6 @@ import {
 } from '@/types/agentScope';
 import { VerdictBadge } from '@/components/VerdictBadge';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
-import { TraceWaterfall } from '@/components/TraceWaterfall';
 import { UploadTraceModal } from '@/components/UploadTraceModal';
 import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
 import { ArrowRight, ArrowUpRight, Check, Copy, Plus, Search } from 'lucide-react';
@@ -43,7 +42,6 @@ export default function TracingStudioPage() {
   const [verdictFilter, setVerdictFilter] = useState<VerdictStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'traces' | 'compare' | 'setup'>('traces');
-  const [vizMode, setVizMode] = useState<'workflow' | 'timeline'>('workflow');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isSimOpen, setIsSimOpen] = useState(false);
   const [backendError, setBackendError] = useState(false);
@@ -176,7 +174,7 @@ export default function TracingStudioPage() {
 
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-[#111111] flex flex-col">
-      {/* Clay Header */}
+      {/* Header */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-8">
@@ -202,7 +200,7 @@ export default function TracingStudioPage() {
                 <button
                   key={key}
                   onClick={() => setActiveTab(key)}
-                  className={`text-sm font-medium transition-colors ${
+                  className={`cursor-pointer text-[14px] font-medium transition-colors ${
                     activeTab === key
                       ? 'text-[#111111] font-semibold'
                       : 'text-[#5C5A55] hover:text-[#111111]'
@@ -219,23 +217,23 @@ export default function TracingStudioPage() {
               href="/sandbox"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 bg-[#F0EEEB] text-[#171717] px-3.5 py-2 rounded-lg text-xs font-medium hover:bg-[#E5E3DC]"
+              className="inline-flex items-center gap-1.5 bg-[#F0EEEB] text-[#171717] px-4 py-2 rounded-lg text-[13px] font-medium hover:bg-[#E5E3DC] transition-colors"
             >
               Open Live Chatbot
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <ArrowUpRight className="w-4 h-4" />
             </a>
 
             <button
               onClick={() => setIsSimOpen(true)}
-              className="inline-flex items-center gap-1 bg-[#2F54EB] text-white px-3.5 py-2 rounded-lg text-xs font-medium hover:opacity-90"
+              className="cursor-pointer inline-flex items-center gap-1.5 bg-[#2F54EB] text-white px-4 py-2 rounded-lg text-[13px] font-medium hover:opacity-90 transition-opacity"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4" />
               Simulate
             </button>
 
             <button
               onClick={() => setIsUploadOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#2E2C29]"
+              className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-[13px] font-medium hover:bg-[#2E2C29] transition-colors"
             >
               Upload trace
             </button>
@@ -246,23 +244,23 @@ export default function TracingStudioPage() {
       <main className="flex-1 bg-[#FAF9F6]">
         {backendError ? (
           <div className="max-w-4xl mx-auto px-6 py-12">
-            <div className="rounded-xl border border-[#FF6B78] bg-white p-6 text-sm text-[#B91C1C]">
+            <div className="rounded-xl border border-[#FCA5A5] bg-white p-6 text-sm text-[#B91C1C]">
               FastAPI backend is not reachable on port 8000.
             </div>
           </div>
         ) : activeTab === 'traces' && selectedTrace ? (
-          <div className="max-w-7xl mx-auto px-6 py-7 space-y-6">
+          <div className="max-w-7xl mx-auto px-6 py-7">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left: Trace List */}
               <div className="lg:col-span-4 flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#5C5A55]" />
+                    <Search className="absolute left-3 top-3 h-4 w-4 text-[#5C5A55]" />
                     <input
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search traces..."
-                      className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-8 pr-3 py-2 text-xs focus:border-[#0A0A0A] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2.5 text-sm focus:border-[#2F54EB] focus:outline-none"
                     />
                   </div>
                   <select
@@ -270,7 +268,7 @@ export default function TracingStudioPage() {
                     onChange={(e) =>
                       setVerdictFilter(e.target.value as VerdictStatus | 'all')
                     }
-                    className="rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-xs font-medium text-[#111111] focus:outline-none"
+                    className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-white px-3 py-2.5 text-sm font-medium text-[#111111] focus:outline-none"
                   >
                     <option value="all">All ({traces.length})</option>
                     <option value="fake_success">Fake success</option>
@@ -280,7 +278,7 @@ export default function TracingStudioPage() {
                   </select>
                 </div>
 
-                <div className="space-y-2.5 max-h-[820px] overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-[820px] overflow-y-auto pr-1">
                   {filteredTraces.map((trace) => {
                     const isSelected = trace.id === selectedTrace.id;
                     return (
@@ -290,22 +288,22 @@ export default function TracingStudioPage() {
                           setSelectedId(trace.id);
                           setSelectedStepId('');
                         }}
-                        className={`w-full text-left bg-white rounded-xl p-4 transition-colors ${
+                        className={`cursor-pointer w-full text-left bg-white rounded-xl p-4 transition-all ${
                           isSelected
-                            ? 'border-2 border-[#0A0A0A]'
-                            : 'border border-[#E5E3DC] hover:border-[#D1CEC5]'
+                            ? 'ring-2 ring-[#2F54EB] shadow-sm'
+                            : 'border border-[#E5E3DC] hover:border-[#D1CEC5] hover:shadow-xs'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="font-semibold text-sm text-[#111111] truncate">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="font-semibold text-[15px] text-[#111111] truncate">
                             {trace.title}
                           </span>
                           <VerdictBadge verdict={trace.evaluation.verdict} />
                         </div>
-                        <p className="text-xs text-[#5C5A55] line-clamp-1">
+                        <p className="text-[13px] text-[#5C5A55] line-clamp-2">
                           {trace.evaluation.verdict_reason}
                         </p>
-                        <div className="mt-2 text-[11px] text-[#5C5A55]">
+                        <div className="mt-2.5 text-xs text-[#5C5A55]">
                           {trace.id} · {trace.customer_name} · {trace.agent_version}
                         </div>
                       </button>
@@ -314,84 +312,57 @@ export default function TracingStudioPage() {
                 </div>
               </div>
 
-              {/* Right: Workflow + Stamps + Evidence */}
-              <div className="lg:col-span-8 space-y-5">
-                {/* 2-Mode Visual Frame: Workflow | Timeline */}
-                <div className="bg-white border border-[#E5E3DC] rounded-xl overflow-hidden shadow-xs">
-                  <div className="border-b border-[#E5E3DC] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-                      <span className="ml-2 text-xs font-medium text-[#111111]">
-                        {selectedTrace.id} · {selectedTrace.title}
-                      </span>
-                      <VerdictBadge verdict={selectedTrace.evaluation.verdict} />
+              {/* Right: Workflow + Stamps + Help */}
+              <div className="lg:col-span-8 space-y-6">
+                {/* Main Execution Workflow Card (No dots, no Timeline tab) */}
+                <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden shadow-xs">
+                  <div className="border-b border-[#E5E3DC] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <h2 className="font-display text-lg font-semibold text-[#111111]">
+                        {selectedTrace.title}
+                      </h2>
+                      <VerdictBadge verdict={selectedTrace.evaluation.verdict} size="md" />
                     </div>
-
-                    <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs">
-                      <button
-                        onClick={() => setVizMode('workflow')}
-                        className={`rounded-md px-3 py-1 font-medium transition ${
-                          vizMode === 'workflow'
-                            ? 'bg-[#0A0A0A] text-white'
-                            : 'text-[#5C5A55] hover:text-[#111111]'
-                        }`}
-                      >
-                        Workflow
-                      </button>
-                      <button
-                        onClick={() => setVizMode('timeline')}
-                        className={`rounded-md px-3 py-1 font-medium transition ${
-                          vizMode === 'timeline'
-                            ? 'bg-[#0A0A0A] text-white'
-                            : 'text-[#5C5A55] hover:text-[#111111]'
-                        }`}
-                      >
-                        Timeline
-                      </button>
-                    </div>
+                    <span className="text-xs text-[#5C5A55]">
+                      Click any step box to inspect its full text
+                    </span>
                   </div>
 
                   <div className="bg-[#FAF9F6]">
-                    {vizMode === 'workflow' ? (
-                      <ClayTraceCanvas
-                        trace={selectedTrace}
-                        selectedStepId={selectedStepId}
-                        onSelectStep={(id) =>
-                          setSelectedStepId((prev) => (prev === id ? '' : id))
-                        }
-                        showInlineDetail={true}
-                      />
-                    ) : (
-                      <TraceWaterfall steps={selectedTrace.steps} />
-                    )}
+                    <ClayTraceCanvas
+                      trace={selectedTrace}
+                      selectedStepId={selectedStepId}
+                      onSelectStep={(id) =>
+                        setSelectedStepId((prev) => (prev === id ? '' : id))
+                      }
+                      showInlineDetail={true}
+                    />
                   </div>
                 </div>
 
-                {/* Evaluation Breakdown with Big Circular Stamps */}
-                <div className="bg-white border border-[#E5E3DC] rounded-xl p-6 space-y-5">
+                {/* Analysis & Actionable Help */}
+                <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5 shadow-xs">
                   <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E3DC]">
                     <div>
-                      <h2 className="font-display text-lg font-semibold text-[#111111]">
-                        Evaluation & Proof
-                      </h2>
-                      <p className="text-xs text-[#5C5A55] mt-0.5">
+                      <h3 className="font-display text-lg font-semibold text-[#111111]">
+                        What happened & why
+                      </h3>
+                      <p className="text-sm text-[#5C5A55] mt-1">
                         {selectedTrace.evaluation.verdict_reason}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-2.5 py-1 rounded-md font-code text-[11px] text-[#5C5A55]">
+                    <div className="flex items-center gap-2.5">
+                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
                         {(selectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s
                       </span>
-                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-2.5 py-1 rounded-md font-code text-[11px] text-[#5C5A55]">
+                      <span className="bg-[#FAF9F6] border border-[#E5E3DC] px-3 py-1.5 rounded-lg font-code text-xs text-[#5C5A55]">
                         ${selectedTrace.evaluation.metrics.cost_usd.toFixed(5)}
                       </span>
                       {selectedTrace.evaluation.verdict !== 'solved' && (
                         <button
                           onClick={() => handleTurnIntoTest(selectedTrace)}
                           disabled={Boolean(alreadyATest)}
-                          className="inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-3.5 py-1.5 rounded-lg text-xs font-medium hover:bg-[#2E2C29] disabled:opacity-50"
+                          className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0A0A0A] text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-[#2E2C29] disabled:opacity-50"
                         >
                           {alreadyATest ? 'In test suite' : 'Turn failure into test'}
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -406,30 +377,30 @@ export default function TracingStudioPage() {
                       key={i}
                       className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
                         ev.mismatch
-                          ? 'border-[#FF6B78] bg-[#FEE2E2]/35'
-                          : 'border-[#15803D]/30 bg-[#F2F7D6]/50'
+                          ? 'border-[#FCA5A5] bg-[#FEF2F2]'
+                          : 'border-[#BBF7D0] bg-[#F2F7D6]/60'
                       }`}
                     >
                       <div>
-                        <div className="text-xs font-medium text-[#5C5A55]">
+                        <div className="text-xs font-semibold text-[#5C5A55]">
                           Agent claimed
                         </div>
-                        <p className="mt-1 text-xs font-medium text-[#111111]">
+                        <p className="mt-1 text-sm font-medium text-[#111111]">
                           “{ev.claim}”
                         </p>
                       </div>
                       <div>
-                        <div className="text-xs font-medium text-[#5C5A55]">
+                        <div className="text-xs font-semibold text-[#5C5A55]">
                           Actual record
                         </div>
-                        <p className="mt-1 font-code text-xs text-[#111111]">
+                        <p className="mt-1 font-code text-[13px] text-[#111111]">
                           {ev.reality}
                         </p>
                       </div>
                     </div>
                   ))}
 
-                  {/* 4 Highlighted Cards with Animated Circular Top-Right Stamp */}
+                  {/* 4 Highlighted Cards with Big Animated Circular Top-Right Stamps */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {(
                       [
@@ -442,16 +413,16 @@ export default function TracingStudioPage() {
                       const isPass = dim.status === 'pass';
                       const isUncertain = dim.status === 'uncertain';
                       const cardStyle = isPass
-                        ? 'bg-[#F2F7D6]/45 border-[#15803D]/35'
+                        ? 'bg-[#F2F7D6]/60 border-[#86EFAC]'
                         : isUncertain
-                          ? 'bg-[#FEF3C7]/45 border-[#B45309]/35'
-                          : 'bg-[#FEE2E2]/45 border-[#B91C1C]/35';
+                          ? 'bg-[#FFFBEB] border-[#FCD34D]'
+                          : 'bg-[#FEF2F2] border-[#FCA5A5]';
 
                       const stampStyle = isPass
-                        ? 'border-[#15803D] text-[#15803D] bg-white/90'
+                        ? 'border-[#15803D] text-[#15803D] bg-white'
                         : isUncertain
-                          ? 'border-[#B45309] text-[#B45309] bg-white/90'
-                          : 'border-[#B91C1C] text-[#B91C1C] bg-white/90';
+                          ? 'border-[#B45309] text-[#B45309] bg-white'
+                          : 'border-[#DC2626] text-[#DC2626] bg-white';
 
                       const stampText = isPass
                         ? 'PASS'
@@ -462,21 +433,21 @@ export default function TracingStudioPage() {
                       return (
                         <div
                           key={`${selectedTrace.id}-${label}`}
-                          className={`relative overflow-hidden rounded-xl border-2 p-5 pr-20 min-h-[112px] ${cardStyle}`}
+                          className={`relative overflow-hidden rounded-xl border p-5 pr-24 min-h-[124px] shadow-xs ${cardStyle}`}
                         >
                           {/* Big Circular Animated Stamp in Top-Right Corner */}
                           <div
-                            className={`animate-stamp absolute -top-2 -right-2 h-16 w-16 rounded-full border-[3px] border-double flex items-center justify-center shadow-xs pointer-events-none select-none ${stampStyle}`}
+                            className={`animate-stamp absolute -top-2 -right-2 h-20 w-20 rounded-full border-4 border-double flex items-center justify-center shadow-sm pointer-events-none select-none ${stampStyle}`}
                           >
-                            <span className="font-display text-[11px] font-bold tracking-widest">
+                            <span className="font-display text-xs font-bold tracking-widest">
                               {stampText}
                             </span>
                           </div>
 
-                          <h3 className="text-sm font-semibold text-[#111111]">
+                          <h4 className="text-base font-semibold text-[#111111]">
                             {label}
-                          </h3>
-                          <p className="mt-1.5 text-xs leading-relaxed text-[#2E2C29]">
+                          </h4>
+                          <p className="mt-1.5 text-sm leading-relaxed text-[#2E2C29]">
                             {dim.summary}
                           </p>
                         </div>
@@ -484,15 +455,16 @@ export default function TracingStudioPage() {
                     })}
                   </div>
 
+                  {/* Actionable Fix Guidance */}
                   {selectedTrace.evaluation.verdict !== 'solved' && (
-                    <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-4 space-y-1.5">
-                      <div className="text-xs font-semibold text-[#111111]">
-                        Recommended fix
+                    <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-5 space-y-2">
+                      <div className="text-sm font-semibold text-[#111111]">
+                        How to fix this issue
                       </div>
-                      <p className="text-xs text-[#111111]">
+                      <p className="text-sm text-[#2E2C29]">
                         {selectedTrace.evaluation.root_cause_fix.cause}
                       </p>
-                      <ul className="space-y-1 text-xs text-[#5C5A55] list-disc pl-4">
+                      <ul className="space-y-1.5 text-sm text-[#5C5A55] list-disc pl-5">
                         {selectedTrace.evaluation.root_cause_fix.recommended_steps.map(
                           (step, idx) => (
                             <li key={idx}>{step}</li>
@@ -509,19 +481,19 @@ export default function TracingStudioPage() {
           <section className="max-w-6xl mx-auto px-6 py-10 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
-                <div className="text-xs text-[#5C5A55]">Agent v1.0</div>
-                <div className="mt-1 font-display text-3xl font-semibold text-[#B91C1C]">
+                <div className="text-sm text-[#5C5A55]">Agent v1.0</div>
+                <div className="mt-1 font-display text-3xl font-semibold text-[#DC2626]">
                   25% pass
                 </div>
               </div>
-              <div className="rounded-xl border-2 border-[#0A0A0A] bg-white p-5">
-                <div className="text-xs text-[#3F520A] font-medium">Agent v2.0</div>
+              <div className="rounded-xl border border-[#86EFAC] bg-[#F2F7D6]/50 p-5">
+                <div className="text-sm text-[#15803D] font-medium">Agent v2.0</div>
                 <div className="mt-1 font-display text-3xl font-semibold text-[#15803D]">
                   100% pass
                 </div>
               </div>
               <div className="rounded-xl border border-[#E5E3DC] bg-white p-5">
-                <div className="text-xs text-[#5C5A55]">Regression tests</div>
+                <div className="text-sm text-[#5C5A55]">Regression tests</div>
                 <div className="mt-1 font-display text-3xl font-semibold">
                   {regressionTests.length}
                 </div>
@@ -536,19 +508,19 @@ export default function TracingStudioPage() {
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#E5E3DC] text-xs text-[#5C5A55]">
-                      <th className="py-2.5 pr-4 font-medium">Scenario</th>
-                      <th className="py-2.5 pr-4 font-medium">Rule checked</th>
-                      <th className="py-2.5 pr-4 font-medium">v1.0</th>
-                      <th className="py-2.5 font-medium">v2.0</th>
+                      <th className="py-3 pr-4 font-medium">Scenario</th>
+                      <th className="py-3 pr-4 font-medium">Rule checked</th>
+                      <th className="py-3 pr-4 font-medium">v1.0</th>
+                      <th className="py-3 font-medium">v2.0</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E3DC]">
                     {regressionTests.map((test) => (
                       <tr key={test.id}>
-                        <td className="py-3 pr-4 font-medium text-[#111111]">{test.title}</td>
-                        <td className="py-3 pr-4 text-xs text-[#5C5A55]">{test.rule_checked}</td>
-                        <td className="py-3 pr-4 text-xs font-semibold text-[#B91C1C]">Fail</td>
-                        <td className="py-3 text-xs font-semibold text-[#15803D]">Pass</td>
+                        <td className="py-3.5 pr-4 font-medium text-[#111111]">{test.title}</td>
+                        <td className="py-3.5 pr-4 text-sm text-[#5C5A55]">{test.rule_checked}</td>
+                        <td className="py-3.5 pr-4 text-sm font-semibold text-[#DC2626]">Fail</td>
+                        <td className="py-3.5 text-sm font-semibold text-[#15803D]">Pass</td>
                       </tr>
                     ))}
                   </tbody>
@@ -574,7 +546,7 @@ export default function TracingStudioPage() {
                     setCopiedSdk(true);
                     setTimeout(() => setCopiedSdk(false), 2000);
                   }}
-                  className="inline-flex items-center gap-1.5 bg-white/10 text-[#F5F5F4] px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-white/20"
+                  className="cursor-pointer inline-flex items-center gap-1.5 bg-white/10 text-[#F5F5F4] px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-white/20"
                 >
                   {copiedSdk ? <Check className="w-3.5 h-3.5 text-[#34D399]" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedSdk ? 'Copied' : 'Copy snippet'}
@@ -590,7 +562,7 @@ export default function TracingStudioPage() {
         |___/                               |_|`}
               </pre>
 
-              <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-[11px] text-[#F5F5F4] overflow-x-auto leading-relaxed">
+              <pre className="bg-[#0A0A0A]/70 border border-[#5C5A55]/30 rounded-xl p-4 font-code text-xs text-[#F5F5F4] overflow-x-auto leading-relaxed">
                 {PYTHON_SDK_SNIPPET}
               </pre>
             </div>
@@ -623,7 +595,7 @@ export default function TracingStudioPage() {
                 <input
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#0A0A0A] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#2F54EB] focus:outline-none"
                 />
               </div>
 
@@ -635,7 +607,7 @@ export default function TracingStudioPage() {
                   rows={5}
                   value={policyDocs}
                   onChange={(e) => setPolicyDocs(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#0A0A0A] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#2F54EB] focus:outline-none"
                 />
               </div>
 
@@ -647,7 +619,7 @@ export default function TracingStudioPage() {
                   rows={4}
                   value={expectedBehavior}
                   onChange={(e) => setExpectedBehavior(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#0A0A0A] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs focus:border-[#2F54EB] focus:outline-none"
                 />
               </div>
 
@@ -658,7 +630,7 @@ export default function TracingStudioPage() {
                 <button
                   onClick={handleSaveConfig}
                   disabled={savingConfig}
-                  className="rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
+                  className="cursor-pointer rounded-lg bg-[#0A0A0A] px-5 py-2 text-xs font-medium text-white hover:bg-[#2E2C29] disabled:opacity-60"
                 >
                   {savingConfig ? 'Saving...' : 'Save & Sync Chatbot'}
                 </button>

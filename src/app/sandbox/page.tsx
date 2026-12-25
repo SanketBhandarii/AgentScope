@@ -185,16 +185,10 @@ export default function LiveChatbotSandbox() {
       <main className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 py-8 lg:grid-cols-12">
         {/* Chat Window Frame */}
         <section className="lg:col-span-8 flex flex-col rounded-2xl border border-[#E5E3DC] bg-[#FAF9F6] shadow-xs overflow-hidden h-[78vh]">
-          {/* macOS Chrome */}
-          <div className="bg-white border-b border-[#E5E3DC] px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D1CEC5]" />
-              <span className="ml-2 text-xs font-medium text-[#5C5A55]">
-                Customer Chat · {agentVersion}
-              </span>
-            </div>
+          <div className="bg-white border-b border-[#E5E3DC] px-5 py-3 flex items-center justify-between">
+            <span className="text-sm font-medium text-[#111111]">
+              Customer Chat · {agentVersion}
+            </span>
             <span className="text-xs text-[#5C5A55]">Gemini Tool Calling</span>
           </div>
 

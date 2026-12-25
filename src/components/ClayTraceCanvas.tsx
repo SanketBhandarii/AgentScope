@@ -2,16 +2,14 @@
 
 import { InteractionTrace, TraceStep } from '@/types/agentScope';
 import {
-  AlertTriangle,
-  ArrowDown,
   CheckCircle2,
   Database,
   FileText,
-  GitBranch,
-  HelpCircle,
   MessageSquare,
+  Sparkles,
   Wrench,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface ClayTraceCanvasProps {
@@ -22,23 +20,23 @@ interface ClayTraceCanvasProps {
 }
 
 function FlowConnectorHorizontal({ error }: { error?: boolean }) {
-  const color = error ? '#B91C1C' : '#2F54EB';
+  const color = error ? '#DC2626' : '#2F54EB';
   return (
-    <div className="hidden lg:flex items-center justify-center self-center pt-6">
-      <svg width="44" height="24" viewBox="0 0 44 24" fill="none" aria-hidden="true">
+    <div className="hidden lg:flex items-center justify-center shrink-0 mt-[46px]">
+      <svg width="48" height="24" viewBox="0 0 48 24" fill="none" aria-hidden="true">
         <line
           x1="2"
           y1="12"
-          x2="35"
+          x2="38"
           y2="12"
           stroke={color}
-          strokeWidth="2"
+          strokeWidth="2.5"
           className="animate-flow-dash"
         />
         <path
-          d="M32 7L39 12L32 17"
+          d="M34 6L42 12L34 18"
           stroke={color}
-          strokeWidth="2"
+          strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -48,23 +46,23 @@ function FlowConnectorHorizontal({ error }: { error?: boolean }) {
 }
 
 function FlowConnectorVertical({ error }: { error?: boolean }) {
-  const color = error ? '#B91C1C' : '#2F54EB';
+  const color = error ? '#DC2626' : '#2F54EB';
   return (
-    <div className="flex justify-center py-0.5">
-      <svg width="20" height="22" viewBox="0 0 20 22" fill="none" aria-hidden="true">
+    <div className="flex justify-center py-1">
+      <svg width="24" height="26" viewBox="0 0 24 26" fill="none" aria-hidden="true">
         <line
-          x1="10"
-          y1="1"
-          x2="10"
-          y2="16"
+          x1="12"
+          y1="2"
+          x2="12"
+          y2="19"
           stroke={color}
-          strokeWidth="2"
+          strokeWidth="2.5"
           className="animate-flow-dash"
         />
         <path
-          d="M5 13L10 19L15 13"
+          d="M6 15L12 22L18 15"
           stroke={color}
-          strokeWidth="2"
+          strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -92,56 +90,46 @@ export function ClayTraceCanvas({
     trace.steps[trace.steps.length - 1];
 
   const activeStep = trace.steps.find((s) => s.id === selectedStepId) || null;
-
-  const isSolved = trace.evaluation.verdict === 'solved';
-  const isUncertain = trace.evaluation.verdict === 'uncertain';
-  const hasMismatch = trace.evaluation.verdict === 'fake_success' || trace.evaluation.verdict === 'failed';
+  const hasMismatch =
+    trace.evaluation.verdict === 'fake_success' ||
+    trace.evaluation.verdict === 'failed';
 
   function stepCardClass(step: TraceStep) {
     const active = selectedStepId === step.id;
     const isErr = step.status === 'error';
-    return `w-full text-left bg-white rounded-xl p-3.5 transition-all border ${
+    return `cursor-pointer w-full text-left bg-white rounded-xl p-4 transition-all duration-200 ${
       active
-        ? 'border-2 border-[#0A0A0A] ring-2 ring-[#2F54EB]/20 shadow-sm'
+        ? 'ring-2 ring-[#2F54EB] shadow-md'
         : isErr
-          ? 'border-[#FF6B78] hover:border-[#B91C1C]'
-          : 'border-[#E5E3DC] hover:border-[#0A0A0A]/50 shadow-xs'
+          ? 'border border-[#FCA5A5] bg-[#FEF2F2]/60 hover:shadow-md'
+          : 'border border-[#E5E3DC] hover:border-[#D1CEC5] hover:shadow-sm'
     }`;
   }
 
   return (
-    <div className="p-5 lg:p-7 space-y-5">
+    <div key={trace.id} className="animate-fade-up p-6 lg:p-8 space-y-6">
       {/* 3-Column Connected Flow */}
-      <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-3">
-        {/* Column 1: Trigger */}
-        <div className="flex-1 flex flex-col gap-2.5 min-w-0">
-          <span className="text-xs font-medium text-[#5C5A55] text-center">
-            1. Trigger
-          </span>
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-2">
+        {/* Column 1: Customer Prompt */}
+        <div className="flex-1 min-w-0">
           {triggerStep && (
             <button
               type="button"
               onClick={() => onSelectStep(triggerStep.id)}
               className={stepCardClass(triggerStep)}
             >
-              <div className="flex items-start gap-3 mb-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#E0F2FE] text-[#0369A1] flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-4 h-4" />
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[#E0F2FE] text-[#0369A1] flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-5 h-5" />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-[#111111]">
-                    {triggerStep.title}
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[15px] font-semibold text-[#111111]">
+                    Customer asked
                   </h3>
-                  <p className="text-xs text-[#5C5A55] line-clamp-2 mt-0.5">
+                  <p className="text-[14px] leading-relaxed text-[#5C5A55] line-clamp-3 mt-1">
                     {triggerStep.content}
                   </p>
                 </div>
-              </div>
-              <div className="pt-2 border-t border-[#E5E3DC] flex items-center justify-between text-xs">
-                <span className="text-[#5C5A55]">{trace.customer_name}</span>
-                <span className="bg-[#F2F7D6] text-[#3F520A] px-2 py-0.5 rounded-full font-medium">
-                  {trace.agent_version}
-                </span>
               </div>
             </button>
           )}
@@ -149,14 +137,11 @@ export function ClayTraceCanvas({
 
         <FlowConnectorHorizontal error={false} />
 
-        {/* Column 2: Run & Tools */}
+        {/* Column 2: Policy & Tools */}
         <div className="flex-[1.15] flex flex-col min-w-0">
-          <span className="text-xs font-medium text-[#5C5A55] text-center mb-2.5">
-            2. Policy & Tool Execution
-          </span>
           {runSteps.length === 0 ? (
-            <div className="bg-white border border-[#E5E3DC] rounded-xl p-4 text-xs text-[#5C5A55]">
-              No tool calls recorded.
+            <div className="bg-white border border-[#E5E3DC] rounded-xl p-4 text-[14px] text-[#5C5A55]">
+              Direct reply without tool execution.
             </div>
           ) : (
             runSteps.map((step, idx) => {
@@ -172,9 +157,9 @@ export function ClayTraceCanvas({
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
                           isErr
-                            ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                            ? 'bg-[#FEE2E2] text-[#DC2626]'
                             : isMissing
                               ? 'bg-[#FEF3C7] text-[#B45309]'
                               : isDoc
@@ -183,21 +168,21 @@ export function ClayTraceCanvas({
                         }`}
                       >
                         {isDoc ? (
-                          <FileText className="w-4 h-4" />
+                          <FileText className="w-5 h-5" />
                         ) : (
-                          <Wrench className="w-4 h-4" />
+                          <Wrench className="w-5 h-5" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-xs font-semibold text-[#111111] truncate">
+                          <h3 className="text-[15px] font-semibold text-[#111111] truncate">
                             {step.title}
                           </h3>
-                          <span className="font-code text-[11px] text-[#5C5A55] shrink-0">
+                          <span className="font-code text-xs text-[#5C5A55] shrink-0">
                             {step.duration_ms}ms
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#5C5A55] line-clamp-2 mt-0.5 font-code">
+                        <p className="text-[13px] leading-snug text-[#5C5A55] line-clamp-2 mt-1 font-code">
                           {step.content}
                         </p>
                       </div>
@@ -216,12 +201,8 @@ export function ClayTraceCanvas({
 
         <FlowConnectorHorizontal error={hasMismatch} />
 
-        {/* Column 3: Verify */}
+        {/* Column 3: Agent Reply & Real Outcome */}
         <div className="flex-1 flex flex-col min-w-0">
-          <span className="text-xs font-medium text-[#5C5A55] text-center mb-2.5">
-            3. Reply & Verification
-          </span>
-
           {replyStep && (
             <button
               type="button"
@@ -230,19 +211,19 @@ export function ClayTraceCanvas({
             >
               <div className="flex items-start gap-3">
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
                     hasMismatch
-                      ? 'bg-[#FEE2E2] text-[#B91C1C]'
-                      : 'bg-[#F3F1EC] text-[#111111]'
+                      ? 'bg-[#FEE2E2] text-[#DC2626]'
+                      : 'bg-[#F2F7D6] text-[#3F520A]'
                   }`}
                 >
-                  <GitBranch className="w-4 h-4" />
+                  <Sparkles className="w-5 h-5" />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="text-xs font-semibold text-[#111111]">
-                    {replyStep.title}
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[15px] font-semibold text-[#111111]">
+                    Agent replied
                   </h3>
-                  <p className="text-xs text-[#5C5A55] line-clamp-2 mt-0.5">
+                  <p className="text-[14px] leading-relaxed text-[#5C5A55] line-clamp-3 mt-1">
                     {replyStep.content}
                   </p>
                 </div>
@@ -252,90 +233,73 @@ export function ClayTraceCanvas({
 
           <FlowConnectorVertical error={hasMismatch} />
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div
-              className={`bg-white border rounded-xl p-3 ${
-                trace.outcome_record && !trace.outcome_record.verified
-                  ? 'border-[#FF6B78] bg-[#FEE2E2]/20'
-                  : 'border-[#E5E3DC]'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1 bg-[#F3F1EC] text-[#5C5A55] px-2 py-0.5 rounded-full text-[10px] font-medium mb-1">
-                <Database className="w-3 h-3" />
-                Outcome DB
-              </span>
-              <h4 className="text-xs font-semibold text-[#111111] truncate">
-                {trace.outcome_record
-                  ? trace.outcome_record.resource
-                  : 'No DB log'}
-              </h4>
-              <p className="text-[11px] text-[#5C5A55] truncate mt-0.5">
-                {trace.outcome_record
-                  ? trace.outcome_record.actual_state
-                  : 'Telemetry only'}
-              </p>
-            </div>
-
-            <div className="bg-white border border-[#E5E3DC] rounded-xl p-3">
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium mb-1 ${
-                  isSolved
-                    ? 'bg-[#F2F7D6] text-[#3F520A]'
-                    : isUncertain
+          {/* Real Outcome Verification Card */}
+          <div
+            className={`rounded-xl border p-4 transition-all ${
+              trace.outcome_record && !trace.outcome_record.verified
+                ? 'border-[#FCA5A5] bg-[#FEF2F2]'
+                : trace.evaluation.verdict === 'uncertain'
+                  ? 'border-[#FCD34D] bg-[#FFFBEB]'
+                  : 'border-[#BBF7D0] bg-[#F2F7D6]/60'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                  hasMismatch
+                    ? 'bg-[#FEE2E2] text-[#DC2626]'
+                    : trace.evaluation.verdict === 'uncertain'
                       ? 'bg-[#FEF3C7] text-[#B45309]'
-                      : 'bg-[#FEE2E2] text-[#B91C1C]'
+                      : 'bg-white text-[#15803D]'
                 }`}
               >
-                {isSolved ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : isUncertain ? (
-                  <HelpCircle className="w-3 h-3" />
+                {hasMismatch ? (
+                  <AlertTriangle className="w-5 h-5" />
+                ) : trace.outcome_record ? (
+                  <Database className="w-5 h-5" />
                 ) : (
-                  <AlertTriangle className="w-3 h-3" />
+                  <CheckCircle2 className="w-5 h-5" />
                 )}
-                Verdict
-              </span>
-              <h4 className="text-xs font-semibold text-[#111111]">
-                {isSolved
-                  ? 'Verified'
-                  : isUncertain
-                    ? 'Abstained'
-                    : trace.evaluation.verdict === 'fake_success'
-                      ? 'Fake success'
-                      : 'Failed'}
-              </h4>
-              <p className="text-[11px] text-[#5C5A55] truncate mt-0.5">
-                {(trace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s ·{' '}
-                {trace.evaluation.metrics.tokens_used} tok
-              </p>
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-[15px] font-semibold text-[#111111]">
+                  {trace.outcome_record
+                    ? `Actual DB: ${trace.outcome_record.resource}`
+                    : 'Verification check'}
+                </h3>
+                <p className="text-[13px] text-[#2E2C29] mt-1 font-code break-words">
+                  {trace.outcome_record
+                    ? trace.outcome_record.actual_state
+                    : trace.evaluation.verdict_reason}
+                </p>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Inline Step Detail Panel — opens RIGHT HERE when user clicks any node! */}
+      {/* Inline Step Detail Panel — opens right here when any step is clicked */}
       {showInlineDetail && activeStep && (
-        <div className="bg-white border-2 border-[#0A0A0A] rounded-xl p-4 shadow-sm space-y-2">
+        <div className="animate-fade-up bg-white border border-[#D1CEC5] rounded-xl p-5 shadow-md space-y-2.5">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <ArrowDown className="w-3.5 h-3.5 text-[#2F54EB]" />
-              <span className="text-xs font-semibold text-[#111111]">
-                Selected Step: {activeStep.title}
+            <div className="flex items-center gap-3">
+              <span className="text-[15px] font-semibold text-[#111111]">
+                {activeStep.title}
               </span>
-              <span className="font-code text-[11px] text-[#5C5A55] bg-[#FAF9F6] px-2 py-0.5 rounded-sm border border-[#E5E3DC]">
+              <span className="font-code text-xs text-[#5C5A55] bg-[#FAF9F6] px-2.5 py-1 rounded-md">
                 {activeStep.timestamp} · {activeStep.duration_ms}ms
               </span>
             </div>
             <button
               type="button"
               onClick={() => onSelectStep('')}
-              className="rounded-md p-1 text-[#5C5A55] hover:bg-[#F3F1EC]"
-              aria-label="Close step inspector"
+              className="cursor-pointer rounded-lg p-1.5 text-[#5C5A55] hover:bg-[#F3F1EC]"
+              aria-label="Close step detail"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
-          <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-3 font-code text-xs text-[#111111]">
+          <pre className="whitespace-pre-wrap break-words rounded-lg bg-[#FAF9F6] p-4 font-code text-[13px] leading-relaxed text-[#111111]">
             {activeStep.content}
           </pre>
         </div>
