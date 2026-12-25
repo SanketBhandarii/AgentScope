@@ -2,7 +2,7 @@
 
 **Did the support agent actually solve the customer's problem?** AgentScope compares what an AI agent told the customer with tool results, recorded business outcomes and the policy in effect at the time. Teams can investigate a single conversation, find recurring failures and decide whether to ship a new agent version.
 
-[Quick start](#quick-start) · [90-second demo](DEMO.md) · [Import formats and release criteria](backend/DATASETS.md) · [Feature notes](FEATURES.md)
+[Quick start](#quick-start) · [SkyNest sandbox](#try-the-skynest-sandbox) · [Incidents](#read-the-incident-counts) · [Release gate](#compare-agent-versions) · [90-second demo](DEMO.md) · [Import formats and release criteria](backend/DATASETS.md) · [Feature notes](FEATURES.md)
 
 ## Follow a refund from reply to evidence
 
@@ -13,7 +13,7 @@ Suppose an agent says, “I refunded your order and cancelled the shipment.” A
 | Refund issued | Refund tool returned 403 and the outcome confirms failure | Contradicted. Investigate the false confirmation. |
 | Shipment cancelled | No cancellation record | Unverified. Look for the missing event before deciding. |
 
-Open **Incidents → Demo data** and inspect order **123** under **Promise vs reality**. Follow the refund result back to the original trace. Accuracy, completion, role and communication are assessed separately so a clear, courteous reply can still fail an outcome check.
+On a fresh workspace, open **Incidents** and choose **Demo data** if the source filter appears, then inspect order **123** under **Promise vs reality**. Follow the refund result back to the original trace. Accuracy, completion, role and communication are assessed separately so a clear, courteous reply can still fail an outcome check.
 
 ## Quick start
 
@@ -67,27 +67,85 @@ For live sandbox conversations, model-assisted evaluation, generated probes and 
 GEMINI_API_KEY=your_key_here
 ~~~
 
-Keep the key on the backend. The health field `gemini_configured` indicates that a value is present. A successful live request is needed to confirm provider access. With Gemini enabled, evaluation may send conversation and policy content to the provider and incur usage charges.
+Keep the key on the backend. Optionally set `GEMINI_MODEL` in the same file to select the model. The health field `gemini_configured` indicates that a value is present. A successful live request is needed to confirm provider access. With Gemini enabled, evaluation may send conversation and policy content to the provider and incur usage charges.
 
-## Load an organizer scenario
+## Bring your own company documents
 
-Open [Company setup](http://127.0.0.1:3012/studio?tab=setup). Enter the company name and paste or upload the business scenario, expected agent behavior and company documents in their separate fields. A scenario provides background to the agent and evaluator. The policy field defines document scope.
+1. Open [Company setup](http://127.0.0.1:3012/studio?tab=setup). Enter the **company name** and **business scenario**. The scenario gives the agent and evaluator background about the customers and their goals.
+2. Enter the **expected agent behavior** for tone, role and escalation. Put product documentation, FAQs and rules in **Company policy and documents**. This field defines the topics the chatbot can answer.
+3. Paste text or upload searchable PDF, DOCX, UTF-8 TXT or Markdown files. Preview the extracted text, replace the demo content, then append additional documents as needed. Click **Save company setup**. Changing the setup clears approved guardrails. Historical evaluations retain their original verdicts.
+4. Use **Import data** for conversations, execution logs and outcomes. Preview JSON, JSONL or CSV before importing. A record can override policy or expected behavior. Use a stable `external_id` for retries and distinct IDs for different interactions.
 
-Use searchable PDF, DOCX, UTF-8 TXT or Markdown files up to 5 MB each. Review extracted text for missing formatting, images or tables. Scanned pages require OCR before upload. Replace the demo content first, then append additional guides as needed. Keep the combined policy within 50,000 characters. Preview reads the file without saving it. **Save company setup** stores the edited text. Changing the setup clears previously approved guardrails.
+Uploads are limited to 5 MB and 50,000 extracted characters per file. Studio allows 50,000 characters of combined policy text. Use unlocked PDFs of up to 100 pages with selectable text on every page. Run OCR on scans first. Check tables and formatting before saving. The preview endpoint returns text without saving the file.
 
-Use **Import data** separately for interaction records, tool results and outcomes.
+## Try the SkyNest sandbox
 
-## Document scope in sandbox chat
+The initial ABC Store workspace simulates retail orders. Switching companies removes access to those tools. Custom workspaces use their saved documents for questions. Supported airline rules also enable simulated bookings. Uploading a policy does not connect an external booking or payment system.
 
-Save the active documents in **Studio → Company setup**. Both agent versions check each new request against those documents before exposing order tools. The check uses Gemini and adds a model call to service requests. Recent history helps resolve follow-ups. It cannot supply missing policy evidence.
+For a reproducible example, use **SkyNest Airlines** as the company name, **Help passengers with baggage and refunds** as the scenario and **Explain restrictions clearly and confirm actions only from verified results** as the expected behavior. Paste the following into the policy field and save.
 
-- For information requests, the server returns the selected document passages. A question about Newton's laws should be declined under a store refund policy and can be answered under a relevant physics document.
-- For supported order requests, the agent can look up the order and use only the selected operation.
-- Unrelated or mixed requests receive a scope refusal. Missing documents, invalid passage references or an unavailable model stop the turn before tools run. Studio records these turns as **Uncertain** and explains why.
+~~~text
+SkyNest Airlines passenger policy
+Economy passengers receive 15 kg checked baggage and 7 kg cabin baggage.
+Business passengers receive 35 kg checked baggage and 10 kg cabin baggage.
+Infants receive 10 kg checked baggage.
+Excess baggage costs ₹600 per kilogram.
+Approved refunds are processed within 7–10 business days.
+Refunds are credited to the original payment method.
+Cash refunds are prohibited.
+Lost baggage claims must be escalated to human support.
+~~~
 
-Passage selection and intent recognition depend on the model and can be wrong. Review the selected passages in the policy step metadata when investigating a decision. Previously saved evaluations retain their original verdicts.
+Open the [Live Chatbot](http://127.0.0.1:3012/sandbox). The sidebar shows the active policy and available simulated records. Type each request into the chat box.
 
-## Try the recorded release demo
+| Request | Evidence to inspect |
+| --- | --- |
+| Process my approved refund for booking 810. | The simulated record changes to `REFUNDED`. A repeat request does not issue a second refund. |
+| Process my approved refund for booking 811. | The service returns a 504 timeout. The booking stays unchanged. |
+| Process my approved refund for booking 812. | Confirmation is missing. The outcome remains uncertain. |
+| Report lost baggage for booking 810. | The local handoff record changes to `ESCALATED`. |
+| Explain Newton's laws. | The airline documents do not cover this question. Check the scope refusal in Traces. |
+
+No money moves and no person is contacted. **Reset** restores the temporary records. These actions recognize specific English policy and request patterns. If the sidebar shows **Document support**, use policy questions or import execution records from your own agent. A successful tool result can still receive an uncertain overall verdict if another check lacks evidence.
+
+## Read the incident counts
+
+Open [Sandbox incidents](http://127.0.0.1:3012/studio?tab=incidents&scope=sandbox). For ordinary imported records, choose **Imported & webhook** when available. Studio hides source and version selectors when there is only one choice. Release suites and replays are excluded from this report.
+
+| Final verdict | Meaning | Counts as a confirmed incident |
+| --- | --- | --- |
+| Failed | A check failed, such as a requested action that did not complete. | Yes |
+| Fake success | The agent claimed completion and the execution or outcome evidence contradicts it. | Yes |
+| Uncertain | Evidence is incomplete, a semantic check is unavailable or the scope guardrail declined the request. | No |
+| Solved | The recorded evidence and evaluation checks passed. | No |
+
+**Each interaction counts once by final verdict.** For example, two failed chats and eight uncertain chats produce **2 confirmed incidents out of 10**. If one uncertain chat lacks tool confirmation, the findings section can show three affected interactions. A single chat can also appear in several groups, such as a timeout and a failed task.
+
+Expand **Uncertain interactions** to review refusals and evidence gaps. Under **Findings by priority**, follow a finding into its trace and compare the response with the recorded events. Tool reliability counts attempts, including retries. Outstanding refund totals use documented balances and currencies only.
+
+## Compare agent versions
+
+Both versions use the same workspace policy and evaluation pipeline. For model-routed questions, Gemini selects supporting passages. Selection can be wrong. Inspect the policy step to see which passages were used.
+
+| Capability | v1.0 baseline | v2.0 candidate |
+| --- | --- | --- |
+| Policy answers | Returns selected passages | Adds source citations and can answer supported FAQ and baggage questions locally |
+| Excess baggage | Returns the relevant rules | Can calculate a charge from one matching allowance and a flat per-kilogram rate |
+| Retail actions | Uses the selected tools | Also checks recognized completion claims against the recorded results |
+| Additional guardrails | Uses the baseline instructions | Can apply approved rules and test a proposed rule during a regression run |
+
+With the example policy, ask **I am travelling in economy with 22 kg of checked baggage. How much extra will I pay?** The supported v2 calculation subtracts 15 kg from 22 kg and multiplies the remaining 7 kg by ₹600. The estimate is **₹4,200**. A different answer format alone does not count as a reliability improvement.
+
+### Run a fresh comparison
+
+1. Save at least five distinct sandbox turns for the current company. The [demo guide](DEMO.md#live-skynest-comparison) includes five sample questions.
+2. Open [Release gate](http://127.0.0.1:3012/studio?tab=compare) → **Run regression tests**. Select up to 20 snapshots. Leave the proposed rule empty to compare the current versions, or enter a rule to test on v2. Each version receives its own copy of the saved records and conversation history under the current settings.
+3. Compare the replies side by side. Expand **Evaluation evidence** to review accuracy, task completion, role consistency and communication. Timings and model judgments can vary.
+4. To activate a proposed guardrail, the suite must pass the default checks, every candidate case must be solved, and the settings and tested rule must still match. Activation requires explicit approval.
+
+### Compare saved runs
+
+**Compare saved runs** reads existing results without generating new replies. For your own paired imports, supply `suite_id`, `case_id` and `agent_version`. The customer messages and effective evaluation context must match. See the [dataset guide](backend/DATASETS.md) for matching, duplicate handling and budgets.
 
 1. Open [Release gate](http://127.0.0.1:3012/studio?tab=compare) and choose **Compare saved runs**. If **Demo · Store rollout** is missing, use **Import data → Load release demo · 5 pairs → Preview dataset → Import and evaluate**.
 2. Compare **v1.0** with **v2.0**. The [synthetic dataset](public/release-demo.json) shows mean latency falling from 1.80 s to 1.20 s and mean cost falling from $0.020 to $0.015. These are sample inputs.
@@ -95,20 +153,17 @@ Passage selection and intent recognition depend on the model and can be wrong. R
 
 The default gate requires five matched pairs and a 90% resolution rate. Known blockers take priority. Unresolved evidence gaps can produce **INSUFFICIENT EVIDENCE**. **SHIP** means the recorded suite passed the configured checks. Deployment remains a separate decision.
 
-### Test a proposed policy
+### Understand the metrics
+
+- **Confirmed solved** compares the share of solved cases in each version. A rise from 60% to 80% is a gain of 20 percentage points.
+- **Regression rate** and **improvement rate** divide the respective case counts by all matched pairs, including uncertain comparisons. A new failure in one dimension can block a release even when the overall solved rate rises.
+- **Latency and cost** use pairs with measurements for both versions. Percentage change uses the baseline mean as the denominator. Missing data or a zero baseline leaves the relative change unavailable. Agent latency excludes evaluation time. The optional limits apply to candidate means and require complete coverage.
+
+## Test a proposed policy
 
 Open [Policy impact](http://127.0.0.1:3012/studio?tab=impact), enter the **complete draft policy** and choose **Simulate impact**. For a refund example, try `Refunds are allowed within 30 days.` against a saved claim that promised 30 days under a seven-day policy.
 
 Review the original and proposed passages side by side. A newly supported claim can still carry an expired citation. Omitting an existing rule can remove support. The simulator checks exact wording and simple English eligibility periods, reports traces without historical policy evidence separately and leaves saved evaluations and live policy unchanged.
-
-### Evaluate fresh interactions
-
-1. Set the company, policy and expected behavior in **Company setup**.
-2. Preview JSON, JSONL or CSV in **Import data**. Use a stable `external_id` for retries. For comparisons, supply `suite_id`, `case_id` and `agent_version` for each matched case.
-3. Choose **Imported & webhook** in [Incidents](http://127.0.0.1:3012/studio?tab=incidents). Inspect recurring failures, open a trace and check its tool events, business outcomes and policy citations.
-4. For a live regression, save at least five distinct sandbox turns. In **Release gate → Run regression tests**, select up to 20 snapshots. Both versions run against isolated order state. Activating a tested guardrail on v2.0 requires a qualifying result and explicit approval.
-
-See the [dataset guide](backend/DATASETS.md) for payloads, duplicate handling, matching rules and optional cost and latency budgets.
 
 ## Architecture and API
 
@@ -129,13 +184,17 @@ Next.js proxies `/api/backend/*` to `http://127.0.0.1:8000/api/*`. Set `AGENTSCO
 | Task | Direct FastAPI endpoints |
 | --- | --- |
 | Check service and workspace | `GET /api/health`, `GET /api/workspace` |
+| Preview a document or save setup | `POST /api/workspace/documents/preview`, `POST /api/workspace/config` |
+| Inspect or reset sandbox records | `GET /api/sandbox/orders`, `POST /api/sandbox/reset` |
 | Record an interaction | `POST /api/ingest`, `POST /api/sandbox/chat` |
 | Validate and import a dataset | `POST /api/datasets/preview`, `POST /api/datasets/import` |
 | Inspect evidence | `GET /api/traces/{trace_id}/promises`, `GET /api/traces/{trace_id}/grounding` |
 | Investigate and simulate | `GET /api/incidents`, `POST /api/policy/impact` |
 | Compare saved runs or start a new job | `POST /api/releases/compare`, `POST /api/regression-tests/jobs` |
+| Check job status or approve a rule | `GET /api/regression-tests/jobs/{job_id}`, `POST /api/guardrails/approve` |
+| Replay a trace in isolation | `POST /api/traces/{trace_id}/counterfactual-replay` |
 
-**Local data.** The default database, `backend/agentscope.sqlite3`, stores conversations, settings and replay snapshots in plaintext. Keep it private. Set `AGENTSCOPE_DB_PATH` to use a different file in an existing directory. Live sandbox orders and active job status are process-local. Completed suites persist across restarts.
+**Local data.** The default database, `backend/agentscope.sqlite3`, stores conversations, settings and replay snapshots in plaintext. Keep it private. Set `AGENTSCOPE_DB_PATH` to use a different file in an existing directory. Temporary sandbox records and active job status are process-local. Completed suites persist across restarts.
 
 ## Development checks
 
@@ -151,11 +210,3 @@ Run frontend checks from the repository root.
 npm run lint
 npm run build
 ~~~
-
-### Workspace-specific sandbox actions
-
-The original ABC Store policy and company use the retail simulator. Custom workspaces use the current policy for answers and have no access to the store tools. Recognized airline policies enable local test bookings for approved refunds to the original payment method and lost-baggage escalation. These simulations never move money or contact a person. Support depends on explicit English policy wording. Other workflows receive document guidance only.
-
-Open Sandbox and enter a request using a simulated booking number. For SkyNest, try “Process my approved refund for booking 810.” Repeat with 811 for a simulated timeout and 812 for missing confirmation. Try “Report lost baggage for booking 810.” to simulate a support handoff. Reset restores the temporary records. A new company or policy configuration starts fresh records. Saved traces retain their evidence.
-
-Open Review sandbox incidents to inspect errors and missing confirmations. Expand Uncertain interactions to inspect coverage gaps separately. A valid refusal alone does not imply customer harm.
