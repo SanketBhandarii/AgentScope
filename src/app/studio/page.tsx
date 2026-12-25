@@ -699,29 +699,73 @@ export default function TracingStudioPage() {
                 </div>
               </div>
             ) : detailTab === 'io' ? (
-              <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
-                {inspectedTrace.steps.map((step, idx) => (
-                  <div
-                    key={step.id}
-                    className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-4 space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#111111]">
-                        {String(idx + 1).padStart(2, '0')} · {step.title}
-                      </span>
-                      <span className="font-code text-[#5C5A55]">
-                        {step.type} · {step.duration_ms}ms · {step.status}
-                      </span>
+              <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-4">
+                {inspectedTrace.steps.map((step, idx) => {
+                  const isErr = step.status === 'error';
+                  const isMissing = step.status === 'missing';
+                  const isUser = step.type === 'user_message';
+                  const isToolCall = step.type === 'tool_call';
+                  const isPolicy = step.type === 'doc_lookup';
+
+                  const cardTheme = isErr
+                    ? 'bg-[#FEF2F2] border-[#FCA5A5]'
+                    : isMissing
+                      ? 'bg-[#FFFBEB] border-[#FCD34D]'
+                      : isUser
+                        ? 'bg-[#EFF6FF] border-[#BFDBFE]'
+                        : isToolCall
+                          ? 'bg-[#F5F3FF] border-[#DDD6FE]'
+                          : isPolicy
+                            ? 'bg-[#FAF9F6] border-[#E5E3DC]'
+                            : 'bg-[#ECFDF5] border-[#86EFAC]';
+
+                  const pillTheme = isErr
+                    ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                    : isMissing
+                      ? 'bg-[#FEF3C7] text-[#B45309]'
+                      : isUser
+                        ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        : isToolCall
+                          ? 'bg-[#EDE9FE] text-[#6D28D9]'
+                          : isPolicy
+                            ? 'bg-[#F3F1EC] text-[#5C5A55]'
+                            : 'bg-[#DCFCE7] text-[#15803D]';
+
+                  const pillLabel = isErr
+                    ? 'Failed'
+                    : isMissing
+                      ? 'No Log'
+                      : isUser
+                        ? 'Customer'
+                        : isToolCall
+                          ? 'Action'
+                          : isPolicy
+                            ? 'Policy'
+                            : 'Done';
+
+                  return (
+                    <div
+                      key={step.id}
+                      className={`rounded-2xl border p-5 space-y-2.5 ${cardTheme}`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-display text-[17px] font-semibold text-[#111111]">
+                          {String(idx + 1).padStart(2, '0')} · {step.title}
+                        </span>
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pillTheme}`}>
+                          {pillLabel}
+                        </span>
+                      </div>
+                      <p className="text-[15.5px] leading-relaxed text-[#1E1D1A] whitespace-pre-wrap">
+                        {step.content}
+                      </p>
                     </div>
-                    <pre className="whitespace-pre-wrap font-code text-xs text-[#2E2C29] leading-relaxed">
-                      {step.content}
-                    </pre>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
-                <table className="w-full text-left border-collapse text-sm">
+                <table className="w-full text-left border-collapse text-[15px]">
                   <tbody className="divide-y divide-[#E5E3DC]">
                     {[
                       ['Trace ID', inspectedTrace.id],
@@ -730,7 +774,7 @@ export default function TracingStudioPage() {
                       ['Model', 'gemini-3.5-flash-lite'],
                       ['Evaluation Method', inspectedTrace.evaluation.evaluation_method],
                       ['Verdict', inspectedTrace.evaluation.verdict],
-                      ['Measured Duration', `${inspectedTrace.evaluation.metrics.latency_ms} ms`],
+                      ['Measured Duration', `${(inspectedTrace.evaluation.metrics.latency_ms / 1000).toFixed(2)}s`],
                       ['Gemini Tokens', `${inspectedTrace.evaluation.metrics.tokens_used}`],
                       [
                         'Outcome DB Resource',
@@ -748,10 +792,10 @@ export default function TracingStudioPage() {
                       ],
                     ].map(([k, v]) => (
                       <tr key={k}>
-                        <td className="py-3 px-6 font-medium text-[#5C5A55] w-60 bg-[#FAF9F6]">
+                        <td className="py-3.5 px-6 font-medium text-[#5C5A55] w-64 bg-[#FAF9F6]">
                           {k}
                         </td>
-                        <td className="py-3 px-6 font-code text-xs text-[#111111]">
+                        <td className="py-3.5 px-6 text-[15px] font-medium text-[#111111]">
                           {v}
                         </td>
                       </tr>
