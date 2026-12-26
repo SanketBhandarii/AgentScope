@@ -8,8 +8,9 @@ CLASS = re.compile(
     r"(?:how much (?:luggage|baggage) can i (?:carry|bring|take) in (economy|business)(?: class)?"
     r"|(?:what is (?:the )?)?(economy|business)(?: class)? (?:baggage|luggage) allowance)")
 CALC = re.compile(
-    r"i (?:am travelling|am traveling|fly) in (economy|business)(?: class)? with (\d{1,3}) kg "
-    r"of checked (?:baggage|luggage)[.,]? how much (?:extra )?will i pay")
+    r"i (?:am travelling|am traveling|fly) in (?:the )?(economy|business|bussiness)(?: class)? "
+    r"with (\d{1,3}) ?kg (?:of )?(checked )?(?:baggage|luggage|baggaye)[.,]? "
+    r"how much (?:extra )?(?:(?:will|should|do) i|i should) (?:extra )?pay(?: extra)?")
 LIMIT = re.compile(r"(economy|business) passengers receive (\d+) kg checked baggage and \d+ kg cabin baggage\.?", re.I)
 PRICE = re.compile(r"excess baggage costs (₹|\$|€|£)(\d+) per (?:kilogram|kg)\.?", re.I)
 
@@ -19,7 +20,7 @@ def local_answer(message, passages):
     calc = CALC.fullmatch(q)
     cabin = CLASS.fullmatch(q)
     if calc or cabin:
-        name = calc[1] if calc else cabin[1] or cabin[2]
+        name = calc[1].replace("bussiness", "business") if calc else cabin[1] or cabin[2]
         limits = [p for p in passages if name in p.casefold() and re.search(r"baggage|luggage", p, re.I)]
         if len(limits) != 1 or not (limit := LIMIT.fullmatch(limits[0])):
             return None
@@ -30,7 +31,8 @@ def local_answer(message, passages):
             return None
         weight, included, rate = int(calc[2]), int(limit[2]), int(price[2])
         extra = max(0, weight - included)
-        return limits + prices, (f"Excess baggage estimate: {price[1]}{extra * rate:,} "
+        assumption = "" if calc[3] else "Assuming checked baggage. "
+        return limits + prices, (f"{assumption}Excess baggage estimate: {price[1]}{extra * rate:,} "
                                  f"({extra} kg over {included} kg × {price[1]}{rate}/kg).")
     allowance = allowance_fallback(q, passages)
     if allowance:

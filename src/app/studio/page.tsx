@@ -7,6 +7,7 @@ import { DocumentField } from '@/components/DocumentField';
 import { IncidentPanel } from '@/components/IncidentPanel';
 import { ReleasePanel } from '@/components/ReleasePanel';
 import { PolicyImpact } from '@/components/PolicyImpact';
+import { RootCausePanel } from '@/components/RootCausePanel';
 import { PromisePanel } from '@/components/PromisePanel';
 import { duration, money, api, message } from '@/components/auditApi';
 import '@/components/Audit.css';
@@ -711,17 +712,24 @@ export default function TracingStudioPage() {
                   </div>
                 </div>
 
+                {inspectedTrace.evaluation.verdict !== 'solved' && (
+                  <RootCausePanel key={inspectedTrace.id} trace={inspectedTrace} select={(id) => {
+                    setSelectedStepId(id);
+                    document.getElementById('execution')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }} />
+                )}
+
                 <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
                   <div>
                     <h3 className="font-display text-lg font-semibold text-[#111111]">
-                      What happened & why
+                      Recorded evaluation
                     </h3>
                     <p className="text-sm text-[#5C5A55] mt-1">
                       {inspectedTrace.evaluation.verdict_reason}
                     </p>
                   </div>
 
-                  {inspectedTrace.evaluation.evidence_chain.map((ev, i) => (
+                  {inspectedTrace.evaluation.evidence_chain.filter(ev => ev.reality !== "No state changing tool calls required.").map((ev, i) => (
                     <div
                       key={i}
                       className={`grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border p-4 ${
@@ -776,23 +784,7 @@ export default function TracingStudioPage() {
                     })}
                   </div>
 
-                  {inspectedTrace.evaluation.verdict !== 'solved' && (
-                    <div className="rounded-xl border border-[#E5E3DC] bg-[#FAF9F6] p-5 space-y-2">
-                      <div className="text-sm font-semibold text-[#111111]">
-                        How to fix this issue
-                      </div>
-                      <p className="text-sm text-[#2E2C29]">
-                        {inspectedTrace.evaluation.root_cause_fix.cause}
-                      </p>
-                      <ul className="space-y-1.5 text-sm text-[#5C5A55] list-disc pl-5">
-                        {inspectedTrace.evaluation.root_cause_fix.recommended_steps.map(
-                          (step, idx) => (
-                            <li key={idx}>{step}</li>
-                          ),
-                        )}
-                      </ul>
-                    </div>
-                  )}
+
                 </div>
               </div>
             ) : detailTab === 'io' ? (

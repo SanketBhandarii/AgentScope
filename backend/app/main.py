@@ -13,6 +13,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.storage import Store
+from app.services.diagnosis import Diagnosis, diagnose
 from app.workflows import router as workflow_router
 from app.services.company_documents import preview_document, behavior_context
 from app.services.policy_impact import ImpactReport, ImpactRequest, simulate
@@ -526,6 +527,11 @@ def import_dataset(payload: DatasetRequest):
 @app.get("/api/traces/{trace_id}", response_model=InteractionTrace)
 def incident_trace(trace_id: str):
     return store().trace(trace_id)
+
+
+@app.get("/api/traces/{trace_id}/diagnosis", response_model=Diagnosis)
+def trace_diagnosis(trace_id: str):
+    return diagnose(store().trace(trace_id))
 
 
 @app.get("/api/traces/{trace_id}/grounding", response_model=GroundingReport)
