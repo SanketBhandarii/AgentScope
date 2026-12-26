@@ -237,3 +237,40 @@
     font-size: 24px;
   }
 }
+
+/* Keep case details aligned with the summary and leave room for long prompts. */
+.incident-review > details {
+  padding: 0 18px;
+}
+.incident-review > details > summary {
+  padding-inline: 0;
+}
+.incident-review > details[open] {
+  padding-bottom: 14px;
+}
+.incident-review > details > p {
+  margin-bottom: 10px;
+}
+.incident-review .audit-row > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.incident-review .audit-row > .audit-actions {
+  flex: 0 1 auto;
+}
+.incident-review .audit-actions,
+.incident-review .audit-actions > *,
+.incident-review .audit-link span,
+.incident-review summary > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.incident-review .audit-link span,
+.incident-review .audit-row b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.incident-review summary { flex-wrap: wrap; }
+.incident-review svg { flex-shrink: 0; }
+.incident-review > details > div { padding-right: 4px; }

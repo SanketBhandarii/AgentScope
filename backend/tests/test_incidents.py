@@ -40,6 +40,53 @@ class IncidentTests(DatabaseCase):
         self.assertEqual(finding.trace_id, a.id)
         self.assertEqual(set(finding.step_ids), {"ext-reply", "ext-tr-0"})
 
+    def test_scoped_clear_restore_and_snapshot(self):
+        a = self.refund("first")
+        b = self.refund("second", "v2")
+        def update(ids, action="clear"):
+            return main.update_incidents(main.IncidentUpdate(
+                scope="external", agent_version="v1", action=action, trace_ids=ids))
+        selected = main.incidents(agent_version="v1").confirmed_ids
+        newer = self.refund("newer")
+        with self.assertRaises(main.HTTPException):
+            update([a.id, b.id])
+        self.assertEqual(main.incidents().confirmed_incidents, 3)
+        result = update(selected)
+        self.assertEqual(result.confirmed_ids, [newer.id])
+        self.assertEqual(result.cleared_ids, [a.id])
+        self.assertEqual(self.db.trace(a.id).id, a.id)
+        self.assertEqual(main.incidents().confirmed_incidents, 3)
+        self.assertEqual(len(main.incidents().confirmed_ids), 2)
+        self.assertEqual(update([a.id], "restore").confirmed_incidents, 2)
+
+    def test_clear_all_preserves_uncertain_cases(self):
+        self.refund("one")
+        self.refund("two")
+        unknown = main.ingest_external_trace(main.IngestWebhookRequest(agent_reply="Hello"))
+        payload = main.IncidentUpdate(scope="external", action="clear", trace_ids=main.incidents().confirmed_ids)
+        result = main.update_incidents(payload)
+        self.assertEqual(result.confirmed_incidents, 2)
+        self.assertEqual(result.interactions, 3)
+        self.assertEqual(result.confirmed_ids, [])
+        self.assertIn(unknown.id, result.uncertain_ids)
+        self.assertEqual(len(result.cleared_ids), 2)
+        self.assertFalse(result.incidents)
+
+    def test_delete_interaction_removes_only_its_review_and_trace(self):
+        from fastapi.testclient import TestClient
+        a, b = self.refund("first"), self.refund("second")
+        main.update_incidents(main.IncidentUpdate(scope="external", action="clear", trace_ids=[a.id]))
+        with TestClient(main.app) as api:
+            path = "/api/traces/" + a.id + "/delete"
+            self.assertEqual(api.post(path).json(), {"deleted": a.id})
+            self.assertEqual(api.post(path).status_code, 404)
+        report = main.incidents()
+        self.assertEqual((report.confirmed_incidents, report.interactions), (1, 1))
+        self.assertEqual(report.confirmed_ids, [b.id])
+        with self.db.session() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM cleared_incidents").fetchone()[0], 0)
+        self.assertEqual(main.incidents("demo").interactions, 2)
+
     def test_retry_only_flags_tool(self):
         main.ingest_external_trace(main.IngestWebhookRequest(agent_reply="Refund processed.", tool_calls=[
             {"name": "refund", "action_id": "x", "ok": False},

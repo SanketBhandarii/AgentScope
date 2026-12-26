@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from typing import Iterable, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.models.schemas import InteractionTrace
 from app.services.promises import as_object, event_for, inspect_promises
@@ -55,7 +55,16 @@ class ToolStats(BaseModel):
     interactions_with_errors: int = 0
 
 
+class IncidentUpdate(BaseModel):
+    scope: Scope
+    agent_version: str | None = None
+    action: Literal["clear", "restore"]
+    trace_ids: set[str] = Field(min_length=1)
+
+
 class IncidentReport(BaseModel):
+    confirmed_ids: list[str]
+    cleared_ids: list[str]
     scope: Scope
     agent_version: str | None
     interactions: int
@@ -164,12 +173,12 @@ def findings(trace, ledger, tools):
             yield "tool_error", tool, [step.id], "Failed attempt recorded."
 
 
-def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version=None):
+def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version=None, cleared=frozenset()):
     groups = defaultdict(dict)
     versions, excluded = Counter(), Counter()
     affected, seen = set(), set()
     verdicts = Counter()
-    uncertain_ids = []
+    uncertain_ids, confirmed_ids, cleared_ids = [], [], []
     superseded = 0
     ledger = RefundLedger()
     tools = defaultdict(ToolStats)
@@ -189,8 +198,14 @@ def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version
             seen.add(identity)
         if agent_version is not None and trace.agent_version != agent_version:
             continue
+        # Clearing a review item leaves the recorded verdict and denominator intact.
         versions[trace.agent_version] += 1
         verdicts[trace.evaluation.verdict] += 1
+        if trace.evaluation.verdict in ("failed", "fake_success"):
+            if trace.id in cleared:
+                cleared_ids.append(trace.id)
+                continue
+            confirmed_ids.append(trace.id)
         if trace.evaluation.verdict == "uncertain":
             uncertain_ids.append(trace.id)
         for category, subject, ids, reason in findings(trace, ledger, tools):
@@ -214,6 +229,7 @@ def build_report(traces: Iterable[InteractionTrace], scope: Scope, agent_version
     ranks = {"high": 0, "medium": 1, "review": 2}
     incidents.sort(key=lambda group: (ranks[group.priority], -group.affected_interactions, group.key))
     return IncidentReport(
+        confirmed_ids=confirmed_ids, cleared_ids=cleared_ids,
         scope=scope, agent_version=agent_version, interactions=sum(versions.values()),
         interactions_by_version=versions, affected_interactions=len(affected),
         verdict_counts=verdicts, confirmed_incidents=verdicts["failed"] + verdicts["fake_success"],

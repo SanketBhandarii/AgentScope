@@ -6,6 +6,9 @@ import { api, Inspect, label, message } from './auditApi';
 interface Report {
   interactions: number;
   confirmed_incidents: number;
+  superseded_audits: number;
+  confirmed_ids: string[];
+  cleared_ids: string[];
   verdict_counts: Record<string, number>;
   uncertain_ids: string[];
   affected_interactions: number;
@@ -32,14 +35,17 @@ interface Report {
 
 export function IncidentPanel({
   traces,
+  initialSource, onSource,
   inspect,
 }: {
   traces: InteractionTrace[];
+  initialSource: string;
+  onSource: (key: 'external'|'sandbox'|'probe'|'demo'|'legacy') => void;
   inspect: Inspect;
 }) {
   const sourceNames: Record<string, string> = {
-    sandbox: 'Sandbox',
-    external: 'Imported & webhook',
+    external: 'Imports & webhooks',
+    sandbox: 'Chatbot tests (simulated)',
     demo: 'Demo data',
     probe: 'Policy probes',
     legacy: 'Legacy records',
@@ -48,14 +54,8 @@ export function IncidentPanel({
   const sourceOf = (t: InteractionTrace) =>
     ['audit', 'webhook'].includes(t.origin) ? 'external' : t.origin;
   const available = Object.keys(sourceNames).filter((k) => eligible.some((t) => sourceOf(t) === k));
-  const [selected, setScope] = useState(() =>
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('scope') === 'sandbox'
-      ? 'sandbox'
-      : '',
-  );
-  if (selected === 'sandbox' && !available.includes('sandbox')) available.unshift('sandbox');
-  const scope = available.includes(selected) ? selected : available[0] || 'sandbox';
+  const scope = Object.hasOwn(sourceNames, initialSource) ? initialSource : 'external';
+  if (!available.includes(scope)) available.unshift(scope);
   const versions = [
     ...new Set(eligible.filter((t) => sourceOf(t) === scope).map((t) => t.agent_version)),
   ];
@@ -64,8 +64,11 @@ export function IncidentPanel({
   const [refresh, reload] = useState(0);
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
-  const latest = traces[0]?.id;
+  const latest = traces.length + ':' + (traces[0]?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
   useEffect(() => {
+    if (busy) return;
     let active = true;
     api<Report>(
       'incidents?scope=' + scope + (version ? '&agent_version=' + encodeURIComponent(version) : ''),
@@ -82,24 +85,51 @@ export function IncidentPanel({
     return () => {
       active = false;
     };
-  }, [scope, version, latest, refresh]);
+  }, [scope, version, latest, refresh, busy]);
   const byId = new Map(traces.map((t) => [t.id, t]));
+  async function update(ids: string[], restore = false) {
+    if (busy || !ids.length) return;
+    const count = ids.length;
+    const target = count === 1 ? (byId.get(ids[0])?.title || ids[0]) : count + ' confirmed incidents';
+    if (!window.confirm((restore ? 'Restore ' : 'Remove ') + target + ' ' +
+      (restore ? 'to' : 'from') + ' incident review?\n' + sourceNames[scope] + ' · ' +
+      (version || 'All versions') + '\nOriginal conversations and release results will be kept.')) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const next = await api<Report>('incidents/update', {
+        scope, agent_version: version || null, trace_ids: ids, action: restore ? 'restore' : 'clear',
+      });
+      setReport(next);
+      setNotice(count + (count === 1 ? ' incident ' : ' incidents ') + (restore ? 'restored.' : 'removed from review.'));
+    } catch (e) {
+      setNotice(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function title(id: string) {
+    const trace = byId.get(id);
+    return trace?.steps.find(step => step.type === 'user_message')?.content || trace?.title || id;
+  }
   const reviews = report?.uncertain_ids ?? [];
   const balance = Object.entries(report?.refund_exposure.outstanding_by_currency ?? {});
   return (
-    <section className="audit">
+    <section className="audit incident-review">
       <div className="audit-row">
         <div>
           <h1>Incident review</h1>
-          <p>Each interaction counts once by its final verdict.</p>
+          <p>Failed and fake success count once each. Uncertain cases are separate. Version tests and replays are excluded.</p>
         </div>
         <div className="audit-actions">
           {available.length > 1 ? (
             <select
+              disabled={busy}
               aria-label="Trace source"
               value={scope}
               onChange={(e) => {
-                setScope(e.target.value);
+                onSource(e.target.value as Parameters<typeof onSource>[0]);
+                setNotice('');
                 setReport(undefined);
                 setVersion('');
               }}
@@ -115,10 +145,12 @@ export function IncidentPanel({
           )}
           {versions.length > 1 && (
             <select
+              disabled={busy}
               aria-label="Agent version"
               value={version}
               onChange={(e) => {
                 setVersion(e.target.value);
+                setNotice('');
                 setReport(undefined);
               }}
             >
@@ -128,11 +160,16 @@ export function IncidentPanel({
               ))}
             </select>
           )}
-          <button aria-label="Refresh incidents" onClick={() => reload(refresh + 1)}>
+          <button className="!text-red-700" disabled={busy || !!error || !report?.confirmed_ids.length}
+            onClick={() => report && update(report.confirmed_ids)}>
+            Clear all open ({report?.confirmed_ids.length ?? 0})
+          </button>
+          <button disabled={busy} aria-label="Refresh incidents" onClick={() => reload(refresh + 1)}>
             <RefreshCw size={16} />
           </button>
         </div>
       </div>
+      {notice && <p role="status">{notice}</p>}
       {error ? (
         <p role="alert">{error}</p>
       ) : !report ? (
@@ -149,6 +186,7 @@ export function IncidentPanel({
                 {report.verdict_counts.failed ?? 0} failed ·{' '}
                 {report.verdict_counts.fake_success ?? 0} fake success
               </p>
+              <p><b>{report.confirmed_ids.length} open · {report.cleared_ids.length} cleared</b></p>
             </article>
             <article>
               <small>Uncertain</small>
@@ -161,6 +199,37 @@ export function IncidentPanel({
               <p>Confirmed by the recorded evaluation</p>
             </article>
           </div>
+          {report.superseded_audits > 0 && <p>Only the latest evaluation per external ID and version is counted. {report.superseded_audits} older evaluations excluded.</p>}
+          <details open={report.confirmed_ids.length > 0}>
+            <summary><b>Open incidents</b><span>{report.confirmed_ids.length}</span><ChevronDown size={16} /></summary>
+            <p>Clearing moves cases out of the review queue. To permanently delete a conversation and its verdict, use Interactions.</p>
+            <div className="max-h-64 overflow-y-auto">
+              {report.confirmed_ids.map(id => {
+                const t = byId.get(id);
+                return <div key={id} className="audit-row border-t border-stone-100 py-2">
+                  <div><b>{title(id)}</b><p>{t?.agent_version} · {label(t?.evaluation.verdict || '')} · {t?.created_at}</p></div>
+                  <div className="audit-actions">
+                    <button onClick={() => inspect(id)}>Inspect ↗</button>
+                    <button className="!text-red-700" disabled={busy} onClick={() => update([id])}>Clear</button>
+                  </div>
+                </div>;
+              })}
+            </div>
+          </details>
+          {report.cleared_ids.length > 0 && (
+            <details>
+              <summary><b>Cleared incidents</b><span>{report.cleared_ids.length} included in totals</span><ChevronDown size={16} /></summary>
+              <button disabled={busy} onClick={() => update(report.cleared_ids, true)}>Restore all</button>
+              <div className="max-h-64 overflow-y-auto">
+                {report.cleared_ids.map(id => (
+                  <div key={id} className="audit-row border-t border-stone-100 py-2">
+                    <span>{title(id)} · {byId.get(id)?.agent_version} · {byId.get(id)?.created_at}</span>
+                    <button disabled={busy} onClick={() => update([id], true)}>Restore</button>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
           {reviews.length > 0 && (
             <details>
               <summary>
@@ -175,7 +244,7 @@ export function IncidentPanel({
                   return (
                     <div key={id} className="audit-row border-t border-stone-100 py-2">
                       <div>
-                        <b>{t?.title || id}</b>
+                        <b>{title(id)}</b>
                         <p>
                           {t?.steps.at(-1)?.title} · {t?.agent_version}
                         </p>
@@ -192,7 +261,7 @@ export function IncidentPanel({
               <h2>Findings by priority</h2>
               <p>
                 {report.incidents.length} groups across {report.affected_interactions} interactions.
-                One chat can have multiple findings, including missing evidence or a recovered tool
+                Cleared cases are excluded below. One chat can have multiple findings, including missing evidence or a recovered tool
                 error.
               </p>
               {!report.incidents.length && (
@@ -228,7 +297,7 @@ export function IncidentPanel({
                         onClick={() => inspect(f.trace_id, f.step_ids[0])}
                       >
                         <span>
-                          <b>{traces.find((t) => t.id === f.trace_id)?.title || f.trace_id}</b>
+                          <b>{title(f.trace_id)}</b>
                           <p>
                             {f.agent_version} · {f.reason}
                           </p>
