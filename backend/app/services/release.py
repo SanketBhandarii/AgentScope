@@ -58,6 +58,9 @@ class ReleaseReport(BaseModel):
     matched_pairs: int
     baseline_counts: dict[str, int]
     candidate_counts: dict[str, int]
+    citation_pairs: int
+    baseline_cited: int
+    candidate_cited: int
     baseline_resolution_rate: float | None
     candidate_resolution_rate: float | None
     resolution_delta_percentage_points: float | None
@@ -163,7 +166,14 @@ def compare_release(traces: Iterable[InteractionTrace], rules: ReleaseRequest):
         elif measurement.candidate_mean > limit:
             blockers.append(f"Candidate mean {name} exceeds {limit}.")
 
+    def cited(trace):
+        return any("verified" in claim.citations.values()
+                   for claim in trace.evaluation.grounding.claims)
+
+    audited = [(a, b) for a, b in pairs if a.evaluation.grounding and b.evaluation.grounding]
     return ReleaseReport(
+        citation_pairs=len(audited), baseline_cited=sum(cited(a) for a, _ in audited),
+        candidate_cited=sum(cited(b) for _, b in audited),
         decision="HOLD" if blockers else "INSUFFICIENT EVIDENCE" if gaps else "SHIP",
         rules=rules, blockers=blockers, evidence_gaps=gaps, matched_pairs=count,
         baseline_counts=baseline, candidate_counts=candidate,

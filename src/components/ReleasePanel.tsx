@@ -13,6 +13,9 @@ type Report = {
   rules: { suite_id: string; baseline: string; candidate: string };
   decision: string;
   matched_pairs: number;
+  citation_pairs: number;
+  baseline_cited: number;
+  candidate_cited: number;
   baseline_counts: Record<string, number>;
   candidate_counts: Record<string, number>;
   blockers: string[];
@@ -73,6 +76,7 @@ function Answer({
         {last?.title}{' '}
         {metrics?.tokens_used != null && ' · ' + metrics.tokens_used + ' agent tokens'}
       </div>
+      {trace && <p className="text-xs">{trace.evaluation.dimensions.task_completion.summary} · {trace.evaluation.evaluation_method}</p>}
       {trace && (
         <details>
           <summary className="cursor-pointer text-sm font-medium">Evaluation evidence</summary>
@@ -206,9 +210,9 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
       {tab === 'run' ? (
         <article className="audit-split">
           <div className="audit-stack">
-            <h2>Sandbox snapshots · {selected.length} selected</h2>
+            <h2>Chatbot tests · {selected.length} selected</h2>
             <p>
-              Choose up to 20 conversations. Each version gets a separate copy of the original
+              Select each question once. Both versions run automatically. Choose up to 20 simulated conversations. Each version gets a separate copy of the original
               orders and chat history. v1 returns policy excerpts. v2 cites sources, checks action
               confirmations and handles supported lookups locally. A proposed or active rule
               requires model review.
@@ -243,7 +247,7 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
                           )
                         }
                       />
-                      {t.title} · {t.created_at}
+                      {t.steps.find(step => step.type === 'user_message')?.content || t.title} · {t.agent_version} · {t.created_at}
                     </label>
                   ))}
                 </div>
@@ -303,7 +307,7 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
                       }}
                     >
                       {suites.map((id) => (
-                        <option key={id}>{id}</option>
+                        <option key={id} value={id}>{id} · {traces.find(t => t.suite_id === id)?.title.slice(0, 64)}</option>
                       ))}
                     </select>
                   </label>
@@ -466,6 +470,14 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
             Rates use all matched pairs. Solved change is in percentage points (pp). Agent latency
             excludes evaluation. Different wording alone does not count as an improvement.
           </p>
+          {report.citation_pairs > 0 && (
+            <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+              <small>Replies with a verified citation · {report.rules.baseline} → {report.rules.candidate}</small>
+              <h2>{percent(report.baseline_cited / report.citation_pairs)} → {percent(report.candidate_cited / report.citation_pairs)}</h2>
+              <p>{report.baseline_cited} → {report.candidate_cited} of {report.citation_pairs} pairs with grounding reports.
+                A verified citation links a claim to a recorded passage. This measure does not decide the release.</p>
+            </div>
+          )}
           {report.cases.map((c) => {
             const a = byId.get(c.baseline_id),
               b = byId.get(c.candidate_id);
@@ -549,11 +561,11 @@ export function ReleasePanel({ traces, tests, active, inspect, sync, proposal }:
         </article>
       )}
       <details>
-        <summary>Saved regression checks · {tests.length}</summary>
+        <summary>Saved checks for available cases · {tests.length}</summary>
         <div className="audit-body">
           {tests.map((t) => (
             <div className="audit-row py-2" key={t.id}>
-              <span>{t.rule_checked}</span>
+              <span>{t.title} · {t.rule_checked}</span>
               <b>
                 v1 {t.status_v1} · v2 {t.status_v2}
               </b>

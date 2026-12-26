@@ -90,7 +90,7 @@ def run_suite(store, request):
     report = compare_release(runs, rules)
     statuses = {"solved": "pass", "uncertain": "uncertain", "failed": "fail", "fake_success": "fail"}
     with store.session(write=True) as db:
-        if json.loads(db.execute("SELECT data FROM settings").fetchone()[0]) != settings:
+        if store.workspace_settings(json.loads(db.execute("SELECT data FROM settings").fetchone()[0])) != settings:
             raise HTTPException(409, "Workspace changed during execution. Run the suite again.")
         for source, _ in sources:
             if not db.execute("SELECT 1 FROM traces WHERE id=?", (source.id,)).fetchone():
@@ -110,7 +110,7 @@ def run_suite(store, request):
 
 def approve_rule(store, request):
     with store.session(write=True) as db:
-        settings = json.loads(db.execute("SELECT data FROM settings").fetchone()[0])
+        settings = store.workspace_settings(json.loads(db.execute("SELECT data FROM settings").fetchone()[0]))
         rows = db.execute("""SELECT data FROM traces WHERE json_extract(data,'$.origin')='regression'
                              AND json_extract(data,'$.suite_id')=?""", (request.suite_id,))
         runs = [InteractionTrace.model_validate_json(row[0]) for row in rows]
