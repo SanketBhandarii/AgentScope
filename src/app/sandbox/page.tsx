@@ -15,11 +15,33 @@ import {
   Wrench,
 } from 'lucide-react';
 
+type Version = 'v1.0' | 'v2.0';
 interface ChatTurn {
+  version: Version;
   id: string;
   role: 'user' | 'assistant';
   text: string;
   trace?: InteractionTrace;
+}
+
+function ReplyDetails({ trace }: { trace: InteractionTrace }) {
+  const last = trace.steps.at(-1);
+  const review = trace.evaluation.evaluation_method;
+  const route = last?.metadata?.simulation ? 'Simulated booking tool'
+    : last?.title.startsWith('Local policy') ? last.title
+    : last?.metadata?.execution_error ? 'Agent unavailable'
+    : last?.title === 'Answer from policy documents' || last?.title === 'Cited policy lookup'
+      ? 'Gemini selected policy passages'
+      : trace.evaluation.metrics.tokens_used ? 'Gemini-assisted' : 'Policy check';
+  const judge = review.startsWith('Hybrid') ? 'Gemini + evidence checks'
+    : review.includes('unavailable') ? 'Evidence only · AI review unavailable' : review;
+  return (
+    <div className="text-xs text-stone-600 leading-5">
+      <b>{trace.agent_version}</b> · Reply via {route} · Evaluation: {judge}
+      {trace.steps.some(s => s.type === 'tool_result' && s.content.includes('SERVICE_TIMEOUT')) &&
+        <p className="text-red-800">Simulated timeout (504). The requested change was not recorded. Both versions use this same test condition.</p>}
+    </div>
+  );
 }
 
 export default function LiveChatbotSandbox() {
@@ -27,9 +49,17 @@ export default function LiveChatbotSandbox() {
   const [workspace, setWorkspace] = useState<WorkspaceContext | null>(null);
   const [mode, setMode] = useState('documents');
   const [orders, setOrders] = useState<Record<string, Record<string, unknown>>>({});
-  const [agentVersion, setAgentVersion] = useState<'v1.0' | 'v2.0'>('v1.0');
-  const [messages, setMessages] = useState<ChatTurn[]>([]);
-  const [input, setInput] = useState('');
+  const [agentVersion, setAgentVersion] = useState<Version>('v1.0');
+  const [threads, setThreads] = useState<Record<Version, ChatTurn[]>>({'v1.0': [], 'v2.0': []});
+  const messages = threads[agentVersion];
+  function setMessages(update: (previous: ChatTurn[]) => ChatTurn[]) {
+    setThreads(previous => ({...previous, [agentVersion]: update(previous[agentVersion])}));
+  }
+  const [drafts, setDrafts] = useState<Record<Version, string>>({'v1.0': '', 'v2.0': ''});
+  const input = drafts[agentVersion];
+  function setInput(text: string) {
+    setDrafts(previous => ({ ...previous, [agentVersion]: text }));
+  }
   const [configured, setConfigured] = useState<boolean>();
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -51,8 +81,8 @@ export default function LiveChatbotSandbox() {
           ws.expected_behavior,
         ]);
         if (revision.current && revision.current !== id) {
-          setMessages([]);
-          setInput('');
+          setThreads({'v1.0': [], 'v2.0': []});
+          setDrafts({'v1.0': '', 'v2.0': ''});
         }
         revision.current = id;
         setWorkspace(ws);
@@ -83,16 +113,23 @@ export default function LiveChatbotSandbox() {
     if (!configured || !text || sending) return;
 
     const userTurn: ChatTurn = {
+      version: agentVersion,
       id: `u-${Date.now()}`,
       role: 'user',
       text,
     };
 
-    const historyPayload = messages.map((m) => ({
+    // Only completed exchanges from this version belong in the next request.
+    const historyPayload = messages.filter((m, i) =>
+      m.version === agentVersion &&
+      (m.role === 'assistant' ? m.trace : messages[i + 1]?.trace)?.agent_version === agentVersion
+    ).map((m) => ({
+      agent_version: m.version,
       role: m.role === 'user' ? 'user' : 'model',
       text: m.text,
     }));
 
+    const sentRevision = revision.current;
     setMessages((prev) => [...prev, userTurn]);
     setInput('');
     setSending(true);
@@ -109,12 +146,17 @@ export default function LiveChatbotSandbox() {
         }),
       });
       const data = await res.json();
+      if (sentRevision !== revision.current) return;
       if (!res.ok) throw new Error(data.detail || 'Chat failed');
 
+      if (data.trace?.agent_version !== agentVersion) {
+        throw new Error('Reply version mismatch. Start a new chat and try again.');
+      }
       setOrders(data.orders || {});
       setMessages((prev) => [
         ...prev,
         {
+          version: agentVersion,
           id: `a-${Date.now()}`,
           role: 'assistant',
           text: data.reply,
@@ -122,9 +164,11 @@ export default function LiveChatbotSandbox() {
         },
       ]);
     } catch (err) {
+      if (sentRevision !== revision.current) return;
       setMessages((prev) => [
         ...prev,
         {
+          version: agentVersion,
           id: `err-${Date.now()}`,
           role: 'assistant',
           text: err instanceof Error ? err.message : 'Error contacting agent.',
@@ -140,7 +184,8 @@ export default function LiveChatbotSandbox() {
     if (res.ok) {
       const d = await res.json();
       setOrders(d.orders || {});
-      setMessages([]);
+      setThreads({'v1.0': [], 'v2.0': []});
+      setDrafts({'v1.0': '', 'v2.0': ''});
     }
   }
 
@@ -182,7 +227,7 @@ export default function LiveChatbotSandbox() {
               {configured === undefined
                 ? 'Checking API…'
                 : configured
-                  ? 'Live · Auto-audited'
+                  ? 'Test chat · Simulated actions'
                   : 'Offline'}
             </span>
 
@@ -198,6 +243,8 @@ export default function LiveChatbotSandbox() {
             <div className="flex rounded-lg border border-[#E5E3DC] bg-[#FAF9F6] p-0.5 text-xs font-medium">
               <button
                 type="button"
+                disabled={sending}
+                aria-pressed={agentVersion === 'v1.0'}
                 onClick={() => setAgentVersion('v1.0')}
                 className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   agentVersion === 'v1.0'
@@ -209,6 +256,8 @@ export default function LiveChatbotSandbox() {
               </button>
               <button
                 type="button"
+                disabled={sending}
+                aria-pressed={agentVersion === 'v2.0'}
                 onClick={() => setAgentVersion('v2.0')}
                 className={`cursor-pointer rounded-md px-3 py-1.5 transition-colors ${
                   agentVersion === 'v2.0'
@@ -221,7 +270,7 @@ export default function LiveChatbotSandbox() {
             </div>
 
             <a
-              href="/studio"
+              href="/studio?tab=traces&scope=sandbox"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEEB] px-3.5 py-2 text-xs font-medium text-[#111111] hover:bg-[#E5E3DC] transition-colors"
@@ -240,6 +289,8 @@ export default function LiveChatbotSandbox() {
             <span className="text-sm font-semibold text-[#111111]">
               Customer Conversation · {agentVersion}
             </span>
+            <button className="text-xs text-blue-700" disabled={sending || (!messages.length && !input)}
+              onClick={() => {setMessages(() => []); setInput('');}}>New chat</button>
             <span className="hidden sm:block text-xs text-[#5C5A55]">
               <a
                 href="/studio?tab=incidents&scope=sandbox"
@@ -247,11 +298,15 @@ export default function LiveChatbotSandbox() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Review sandbox incidents ↗
+                Review test incidents ↗
               </a>
             </span>
           </div>
 
+          <div className="px-5 py-2 text-xs bg-blue-50 text-blue-950">
+            Each version has its own messages and drafts. Simulated bookings are shared. For identical starting conditions use{' '}
+            <Link className="underline font-semibold" href="/studio?tab=compare" target="_blank">Release gate</Link>.
+          </div>
           {/* Chat Feed */}
           <div className="flex-1 overflow-y-auto p-6 space-y-5 bg-[#FAF9F6]">
             {messages.length === 0 && (
@@ -262,11 +317,11 @@ export default function LiveChatbotSandbox() {
                   </p>
                   <p className="text-sm text-[#5C5A55]">
                     {configured
-                      ? 'Ask a question about the active policy. Open Studio to inspect the agent’s reply and tool calls.'
+                      ? 'Actions are simulated. Ask about the active policy. Open Studio to inspect the agent’s reply and tool calls.'
                       : 'Live chat requires a connected API and GEMINI_API_KEY in backend/.env. Restart the API after configuration.'}
                     {!configured && (
                       <Link href="/studio?tab=incidents" className="block mt-2 text-blue-700">
-                        Explore demo incidents →
+                        Review incidents →
                       </Link>
                     )}
                   </p>
@@ -276,7 +331,7 @@ export default function LiveChatbotSandbox() {
 
             {messages.map((m) => (
               <motion.div
-                key={m.id}
+                key={m.version + m.id}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.18 }}
@@ -289,7 +344,7 @@ export default function LiveChatbotSandbox() {
                       : 'border border-[#E5E3DC] bg-white text-[#111111]'
                   }`}
                 >
-                  {m.text}
+                  <span className="whitespace-pre-wrap">{m.text}</span>
                 </div>
 
                 {m.trace && (
@@ -312,6 +367,7 @@ export default function LiveChatbotSandbox() {
                       </a>
                     </div>
 
+                    <ReplyDetails trace={m.trace} />
                     {m.trace.steps.some((s) => s.type === 'tool_result') && (
                       <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#F3F1EC]">
                         {m.trace.steps
@@ -356,6 +412,8 @@ export default function LiveChatbotSandbox() {
             className="flex items-center gap-2.5 border-t border-[#E5E3DC] bg-white p-3.5"
           >
             <input
+              key={agentVersion}
+              autoComplete="off"
               disabled={!configured}
               value={input}
               onChange={(e) => setInput(e.target.value)}
@@ -465,7 +523,7 @@ export default function LiveChatbotSandbox() {
           </div>
           <div className="rounded-2xl bg-white border border-stone-200 p-5">
             <h2 className="text-sm font-semibold mb-2">Active policy</h2>
-            <p className="text-sm text-stone-600">{workspace?.scenario_summary}</p>
+            {workspace?.scenario_summary && <p className="text-sm text-stone-600">{workspace.scenario_summary}</p>}
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer">View documents</summary>
               <p className="mt-2 whitespace-pre-wrap break-words text-xs">

@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Shell, sources, sourceOf, sourceLabel, type Source, isTab, type Tab } from '@/components/workflows/Shell';
+
 import { DocumentField } from '@/components/DocumentField';
 import { IncidentPanel } from '@/components/IncidentPanel';
 import { ReleasePanel } from '@/components/ReleasePanel';
 import { PolicyImpact } from '@/components/PolicyImpact';
-import { GroundingPanel } from '@/components/GroundingPanel';
 import { PromisePanel } from '@/components/PromisePanel';
 import { duration, money, api, message } from '@/components/auditApi';
 import '@/components/Audit.css';
@@ -20,14 +20,14 @@ import {
 import { VerdictBadge } from '@/components/VerdictBadge';
 import { ClayTraceCanvas } from '@/components/ClayTraceCanvas';
 import { RubberStamp } from '@/components/RubberStamp';
-import { TinctureSloshButton } from '@/components/TinctureSloshButton';
+
 import { UploadTraceModal } from '@/components/UploadTraceModal';
-import { LiveSimulatorModal } from '@/components/LiveSimulatorModal';
+
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
+
   Check,
   CheckCircle2,
   Copy,
@@ -66,9 +66,26 @@ export default function TracingStudioPage() {
   const [selectedStepId, setSelectedStepId] = useState<string>('');
   const [verdictFilter, setVerdictFilter] = useState<VerdictStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<
-    'traces' | 'incidents' | 'compare' | 'impact' | 'setup'
-  >('traces');
+  const [activeTab, setActiveTab] = useState<Tab>('traces');
+  const [chosen, setChosen] = useState<Source>();
+  const available = (Object.keys(sources) as Source[]).filter((key) => traces.some(t => sourceOf(t) === key));
+  const source = chosen ?? (available.includes('sandbox') ? 'sandbox' : available[0] ?? 'external');
+  const rows = useMemo(() => traces.filter(t => sourceOf(t) === source), [traces, source]);
+  function switchSource(key: Source) {
+    setChosen(key);
+    setVerdictFilter('all');
+    setSearchQuery('');
+  }
+  function navigate(key: Tab) {
+
+    setNotice('');
+    setProposal('');
+    setPendingUploads(0);
+    document.querySelector('.as-body > main')?.scrollTo(0, 0);
+    setActiveTab(key);
+    setInspectedId(null);
+    window.history.replaceState(null, '', '/studio?tab=' + key + (chosen ? '&scope=' + chosen : ''));
+  }
   const [configured, setConfigured] = useState<boolean>();
   useEffect(() => {
     api<{ gemini_configured: boolean }>('health')
@@ -78,14 +95,18 @@ export default function TracingStudioPage() {
   const [proposal, setProposal] = useState('');
   const [notice, setNotice] = useState('');
   function inspect(id: string, step = '') {
+
+    window.history.replaceState(null, '', '/studio?trace=' + encodeURIComponent(id));
     setActiveTab('traces');
+    const record = traces.find(t => t.id === id);
+    if (record && sourceOf(record) !== source) switchSource(sourceOf(record));
     setInspectedId(id);
     setSelectedStepId(step);
     setDetailTab('workflow');
-    window.scrollTo(0, 0);
+    document.querySelector('.as-body > main')?.scrollTo(0, 0);
   }
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [isSimOpen, setIsSimOpen] = useState(false);
+
   const [loadingWorkspace, setLoadingWorkspace] = useState(true);
   const [backendError, setBackendError] = useState(false);
   const [copiedSdk, setCopiedSdk] = useState(false);
@@ -106,6 +127,7 @@ export default function TracingStudioPage() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
 
+  const workspaceInitialized = useRef(false);
   const syncWorkspace = useCallback(async (isInitial = false) => {
     const fetchOnce = () => fetch('/api/backend/workspace', { cache: 'no-store' });
 
@@ -121,7 +143,10 @@ export default function TracingStudioPage() {
       setTraces(data.traces);
       setBackendError(false);
 
-      if (isInitial) {
+      // A later poll may be the first successful load. Preserve edits on subsequent polls.
+      if (!workspaceInitialized.current) {
+        workspaceInitialized.current = true;
+        setLoadingWorkspace(false);
         setCompanyName(data.company_name);
         setScenarioSummary(data.scenario_summary);
         setPolicyDocs(data.policy_docs);
@@ -130,27 +155,25 @@ export default function TracingStudioPage() {
         const params = new URLSearchParams(window.location.search);
         const queryTrace = params.get('trace');
         const queryTab = params.get('tab');
-        if (
-          queryTab === 'incidents' ||
-          queryTab === 'compare' ||
-          queryTab === 'impact' ||
-          queryTab === 'setup'
-        ) {
-          setActiveTab(queryTab);
-        }
+        const scope = params.get('scope');
+        if (scope && Object.hasOwn(sources, scope)) setChosen(scope as Source);
+        if (queryTab === 'replays') setChosen('replay');
+        if (queryTab === 'guardrails') setActiveTab('compare');
+        if (queryTab === 'integrations') setActiveTab('setup');
+        if (isTab(queryTab)) setActiveTab(queryTab);
         if (queryTrace && data.traces.some((t) => t.id === queryTrace)) {
+          setActiveTab('traces');
+          setChosen(sourceOf(data.traces.find(t => t.id === queryTrace)!));
           setInspectedId(queryTrace);
         }
       }
     } catch {
-      setTraces((prev) => {
-        if (prev.length === 0) setBackendError(true);
-        return prev;
-      });
-    } finally {
-      if (isInitial) setLoadingWorkspace(false);
+      if (!workspaceInitialized.current) {
+        setBackendError(true);
+        setLoadingWorkspace(false);
+      }
     }
-  }, []);
+  }, [setBackendError, setCompanyName, setScenarioSummary, setPolicyDocs, setExpectedBehavior, setLoadingWorkspace, setWorkspace, setTraces, setActiveTab, setInspectedId]);
 
   useEffect(() => {
     const initTimer = setTimeout(() => {
@@ -171,21 +194,26 @@ export default function TracingStudioPage() {
   );
 
   const filteredTraces = useMemo(() => {
-    return traces.filter((t) => {
+    return rows.filter((t) => {
       const matchesVerdict = verdictFilter === 'all' || t.evaluation.verdict === verdictFilter;
-      const q = searchQuery.toLowerCase().trim();
+      const normalize = (text: string) => text.toLowerCase().replace(/(\d)\s*kg\b/g, '$1kg');
+      const q = normalize(searchQuery.trim());
       const matchesQuery =
         !q ||
-        t.title.toLowerCase().includes(q) ||
+        normalize(t.title).includes(q) ||
+        t.steps.some(step => step.type === 'user_message' && normalize(step.content).includes(q)) ||
         t.id.toLowerCase().includes(q) ||
         t.customer_name.toLowerCase().includes(q) ||
         t.evaluation.verdict_reason.toLowerCase().includes(q);
       return matchesVerdict && matchesQuery;
     });
-  }, [traces, verdictFilter, searchQuery]);
+  }, [rows, verdictFilter, searchQuery]);
 
   async function handleNewTrace(trace: InteractionTrace) {
     setTraces((prev) => [trace, ...prev.filter((t) => t.id !== trace.id)]);
+
+    switchSource(sourceOf(trace));
+    window.history.replaceState(null, '', '/studio?trace=' + encodeURIComponent(trace.id));
     setInspectedId(trace.id);
     setDetailTab('workflow');
     setSelectedStepId('');
@@ -227,6 +255,33 @@ export default function TracingStudioPage() {
     } finally {
       setSavingConfig(false);
     }
+  }
+
+  const [deleting, setDeleting] = useState(false);
+  async function deleteInteraction(trace: InteractionTrace) {
+    if (deleting || !window.confirm(
+      'Permanently delete this interaction?\n' + trace.title + '\n' + trace.agent_version + ' · ' + trace.id +
+      '\nThis removes its transcript, verdict, incident and associated saved check. This cannot be undone.' +
+      (trace.suite_id ? ' This version comparison may lose a matched case.' : '')
+    )) return;
+    setDeleting(true);
+    setNotice('');
+    try {
+      await api('traces/' + encodeURIComponent(trace.id) + '/delete', {});
+      setTraces(previous => previous.filter(t => t.id !== trace.id));
+      await syncWorkspace(false);
+    } catch (err) {
+      setNotice(message(err));
+    } finally {
+      setDeleting(false);
+    }
+  }
+  function deleteButton(trace: InteractionTrace) {
+    return <button type="button" disabled={deleting} aria-label={'Delete interaction ' + trace.id}
+      className="inline-flex items-center gap-1 rounded-lg border border-red-100 px-2 py-1.5 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+      onClick={event => { event.stopPropagation(); void deleteInteraction(trace); }}>
+      <Trash2 size={14} /> Delete
+    </button>;
   }
 
   async function handleClearTraces() {
@@ -276,109 +331,14 @@ export default function TracingStudioPage() {
   const currentProof = inspectedTrace ? replayProof[inspectedTrace.id] : undefined;
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#111111] flex flex-col">
-      {/* Clay Header */}
-      <header className="lg:sticky top-0 z-40 bg-white/95 backdrop-blur-xs border-b border-[#E5E3DC]">
-        <div className="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3 lg:gap-7">
-            <Link href="/" className="flex items-center gap-2 text-[#111111]">
-              <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true">
-                <path
-                  d="M2 18C2 9.71573 6.92487 3 13 3C19.0751 3 24 9.71573 24 18"
-                  stroke="#F48FB1"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M5.5 18C5.5 11.9249 8.85786 7 13 7C17.1421 7 20.5 11.9249 20.5 18"
-                  stroke="#38BDF8"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M9 18C9 14.134 10.7909 11 13 11C15.2091 11 17 14.134 17 18"
-                  stroke="#FBBF24"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <span className="font-display text-[20px] font-semibold tracking-[-0.4px]">
-                agentscope
-              </span>
-            </Link>
+    <Shell
+      tab={activeTab}
+      workspace={workspace}
+      go={navigate}
 
-            <nav className="flex flex-wrap items-center gap-3 lg:gap-5">
-              {(
-                [
-                  ['traces', 'Traces'],
-                  ['incidents', 'Incidents'],
-                  ['compare', 'Release gate'],
-                  ['impact', 'Policy impact'],
-                  ['setup', 'Company setup'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => {
-                    setNotice('');
-                    setProposal('');
-                    setPendingUploads(0);
-                    setActiveTab(key);
-                    if (key === 'traces') setInspectedId(null);
-                  }}
-                  className={`cursor-pointer text-[14px] font-medium transition-colors ${
-                    activeTab === key
-                      ? 'text-[#111111] font-semibold'
-                      : 'text-[#5C5A55] hover:text-[#111111]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
-          </div>
+      upload={() => setIsUploadOpen(true)}
 
-          <div className="sm:hidden flex gap-2 text-xs font-semibold">
-            <Link href="/sandbox" className="p-2 rounded-lg bg-stone-100">
-              Sandbox
-            </Link>
-            <button className="p-2 rounded-lg bg-stone-100" onClick={() => setIsSimOpen(true)}>
-              Simulate
-            </button>
-            <button
-              className="p-2 rounded-lg bg-black text-white"
-              onClick={() => setIsUploadOpen(true)}
-            >
-              Import data
-            </button>
-          </div>
-          <div className="hidden sm:flex flex-wrap items-center gap-2">
-            <TinctureSloshButton
-              label="Live Chatbot"
-              href="/sandbox"
-              target="_blank"
-              variant="light"
-              width={132}
-              height={44}
-            />
-            <TinctureSloshButton
-              label="Simulate"
-              onClick={() => setIsSimOpen(true)}
-              variant="blue"
-              width={106}
-              height={44}
-            />
-            <TinctureSloshButton
-              label="Import data"
-              onClick={() => setIsUploadOpen(true)}
-              variant="dark"
-              width={126}
-              height={44}
-            />
-          </div>
-        </div>
-      </header>
-
+    >
       <main className="flex-1">
         {configured === false && (
           <div className="bg-amber-50 text-amber-950 text-center px-4 py-2 text-xs">
@@ -395,7 +355,7 @@ export default function TracingStudioPage() {
           <div className="max-w-7xl mx-auto px-6 py-10">
             <div className="rounded-2xl border border-[#E5E3DC] bg-white p-8 flex items-center gap-3 text-sm text-[#5C5A55]">
               <Loader2 className="w-4 h-4 animate-spin text-[#2F54EB]" />
-              Loading workspace traces...
+              Loading interactions…
             </div>
           </div>
         ) : backendError ? (
@@ -404,6 +364,7 @@ export default function TracingStudioPage() {
               FastAPI backend is not reachable on port 8000.
             </div>
           </div>
+
         ) : activeTab === 'traces' && !inspectedTrace ? (
           /* MASTER VIEW: Clean Single Trace Table (Click any row to open full inspector) */
           <motion.section
@@ -416,28 +377,40 @@ export default function TracingStudioPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="font-display text-2xl font-semibold text-[#111111]">
-                  {workspace?.company_name || 'ABC Store'} Trace Runs
+                  Interactions
                 </h1>
                 <p className="text-sm text-[#5C5A55]">
-                  Select a run to check its promises, inspect tool results or try a rule in
-                  isolation.
+                  Open a conversation to compare the reply with the recorded outcome.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                {traces.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleClearTraces}
-                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-xs font-medium text-[#5C5A55] hover:text-[#DC2626] hover:border-[#FCA5A5]"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Clear
-                  </button>
-                )}
+                <label className="text-sm font-medium">Source
+                  <select className="ml-3 rounded-lg border border-stone-200 bg-white px-3 py-2" value={source}
+                    onChange={e => {
+                      switchSource(e.target.value as Source);
+                      window.history.replaceState(null, '', '/studio?tab=traces&scope=' + e.target.value);
+                    }}>
+                    {(Object.keys(sources) as Source[]).filter(k => k === 'external' || k === source || available.includes(k)).map(k =>
+                      <option key={k} value={k}>{sources[k][0]} ({traces.filter(t => sourceOf(t) === k).length})</option>)}
+                  </select>
+                </label>
               </div>
             </div>
-
+            <div className="case-counts">
+              {([
+                ['solved','Evidence supports the answer or action.'],
+                ['fake_success','The agent claimed success despite contrary evidence.'],
+                ['failed','The answer or action failed a check.'],
+                ['uncertain','Evidence is incomplete or inconclusive.'],
+              ] as const).map(([key,hint]) => (
+                <button key={key} aria-pressed={verdictFilter === key}
+                  onClick={() => setVerdictFilter(verdictFilter === key ? 'all' : key)}>
+                  <b><VerdictBadge verdict={key} />{rows.filter(t => t.evaluation.verdict === key).length}</b>
+                  <small>{hint}</small>
+                </button>
+              ))}
+            </div>
             {/* Filter Toolbar */}
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative flex-1 min-w-[240px] max-w-md">
@@ -445,27 +418,12 @@ export default function TracingStudioPage() {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter runs by prompt, customer, or ID..."
+                  placeholder="Filter by prompt, customer, or ID..."
                   className="w-full rounded-lg border border-[#E5E3DC] bg-white pl-9 pr-3 py-2 text-sm focus:border-[#111111] focus:outline-none"
                 />
               </div>
 
-              <select
-                value={verdictFilter}
-                onChange={(e) => setVerdictFilter(e.target.value as VerdictStatus | 'all')}
-                className="cursor-pointer rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-sm font-medium text-[#111111] focus:outline-none"
-              >
-                <option value="all">All runs ({traces.length})</option>
-                {(['fake_success', 'failed', 'uncertain', 'solved'] as const).map((v) => {
-                  const count = traces.filter((t) => t.evaluation.verdict === v).length;
-                  return count || verdictFilter === v ? (
-                    <option key={v} value={v}>
-                      {v === 'fake_success' ? 'Fake success' : v[0].toUpperCase() + v.slice(1)} (
-                      {count})
-                    </option>
-                  ) : null;
-                })}
-              </select>
+              {verdictFilter !== 'all' && <button className="text-blue-700 text-sm" onClick={() => setVerdictFilter('all')}>Show all verdicts</button>}
 
               {activeGuardrails.length > 0 && (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] border border-[#86EFAC] px-3 py-1 text-xs font-medium text-[#15803D]">
@@ -480,18 +438,17 @@ export default function TracingStudioPage() {
             <div className="bg-white border border-[#E5E3DC] rounded-2xl overflow-hidden">
               {filteredTraces.length === 0 ? (
                 <div className="p-12 text-center space-y-3">
-                  <p className="text-base font-medium text-[#111111]">No audited runs yet</p>
+                  <p className="text-base font-medium text-[#111111]">No matching interactions</p>
                   <p className="text-sm text-[#5C5A55]">
-                    Chat in the Live Chatbot, Upload a trace, or click Simulate to trace an
-                    interaction live.
+                    {rows.length ? 'Clear the search or verdict filter.' : 'Choose another source, import records or use Test chatbot.'}
                   </p>
                 </div>
               ) : (
                 <div>
                   <div className="md:hidden divide-y divide-stone-200">
                     {filteredTraces.map((t) => (
+                      <div key={t.id} className="pb-3">
                       <button
-                        key={t.id}
                         onClick={() => inspect(t.id)}
                         className="block w-full text-left p-4 space-y-2"
                       >
@@ -501,9 +458,11 @@ export default function TracingStudioPage() {
                         </span>
                         <strong className="block text-sm">{t.title}</strong>
                         <span className="block text-xs text-stone-600">
-                          {t.origin} · {t.customer_name} · {t.created_at}
+                          {sourceLabel(t)} · {t.customer_name} · {t.created_at}
                         </span>
                       </button>
+                      <div className="px-4">{deleteButton(t)}</div>
+                      </div>
                     ))}
                   </div>
                   <div className="hidden md:block overflow-x-auto">
@@ -512,11 +471,11 @@ export default function TracingStudioPage() {
                         <tr className="border-b border-[#E5E3DC] bg-[#FAF9F6] text-xs font-semibold text-[#5C5A55]">
                           <th className="py-3 px-4 w-10"></th>
                           <th className="py-3 px-4">Interaction</th>
-                          <th className="py-3 px-4">Input</th>
-                          <th className="py-3 px-4">Output</th>
+                          <th className="py-3 px-4">Agent reply</th>
                           <th className="py-3 px-4">Verdict</th>
-                          <th className="py-3 px-4">Duration</th>
+                          <th className="py-3 px-4">Time</th>
                           <th className="py-3 px-4">Version</th>
+                          <th className="py-3 px-4">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5E3DC] text-sm">
@@ -531,26 +490,20 @@ export default function TracingStudioPage() {
                           return (
                             <tr
                               key={trace.id}
-                              onClick={() => {
-                                setInspectedId(trace.id);
-                                setDetailTab('workflow');
-                                setSelectedStepId('');
-                              }}
+                              onClick={() => inspect(trace.id)}
                               className="cursor-pointer hover:bg-[#FAF9F6] transition-colors"
                             >
                               <td className="py-3.5 px-4">
                                 {renderStatusIcon(trace.evaluation.verdict)}
                               </td>
                               <td className="py-3.5 px-4">
-                                <div className="font-semibold text-[#111111]">{trace.title}</div>
+                                <button className="font-semibold text-left text-[#111111]" title={userMsg}>{trace.title}</button>
                                 <div className="text-xs text-[#5C5A55]">
-                                  {trace.origin} · {trace.id.slice(0, 12)} · {trace.customer_name} ·{' '}
+                                  {sourceLabel(trace)} · {trace.id.slice(0, 12)} · {trace.customer_name} ·{' '}
                                   {trace.created_at}
                                 </div>
                               </td>
-                              <td className="py-3.5 px-4 max-w-[240px]">
-                                <div className="truncate text-[#2E2C29]">{userMsg}</div>
-                              </td>
+
                               <td className="py-3.5 px-4 max-w-[250px]">
                                 <div className="truncate text-[#5C5A55]">{botReply}</div>
                               </td>
@@ -561,10 +514,11 @@ export default function TracingStudioPage() {
                                 {duration(trace.evaluation.metrics.latency_ms)}
                               </td>
                               <td className="py-3.5 px-4">
-                                <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
+                                <span className="whitespace-nowrap rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
                                   {trace.agent_version}
                                 </span>
                               </td>
+                              <td className="py-3 px-4">{deleteButton(trace)}</td>
                             </tr>
                           );
                         })}
@@ -589,11 +543,11 @@ export default function TracingStudioPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setInspectedId(null)}
+                  onClick={() => navigate('traces')}
                   className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-1.5 text-sm font-medium text-[#111111] hover:bg-[#FAF9F6]"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  All traces
+                  All interactions
                 </button>
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -601,19 +555,19 @@ export default function TracingStudioPage() {
                       {inspectedTrace.title}
                     </h1>
                     <VerdictBadge verdict={inspectedTrace.evaluation.verdict} size="md" />
-                    <span className="rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
+                    <span className="whitespace-nowrap rounded-md bg-[#F3F1EC] px-2 py-0.5 font-code text-xs text-[#111111]">
                       {inspectedTrace.agent_version}
                     </span>
                   </div>
                   <p className="text-xs text-[#5C5A55] mt-0.5">
-                    {inspectedTrace.id} · {inspectedTrace.customer_name} ·{' '}
+                    {sourceLabel(inspectedTrace)} · {inspectedTrace.id} · {inspectedTrace.customer_name} ·{' '}
                     {inspectedTrace.created_at} ·{' '}
                     {duration(inspectedTrace.evaluation.metrics.latency_ms)}
                   </p>
                 </div>
               </div>
 
-              {inspectedTrace.evaluation.verdict !== 'solved' && (
+              {inspectedTrace.evaluation_profile !== 'general' && inspectedTrace.evaluation.verdict !== 'solved' && (
                 <button
                   type="button"
                   onClick={() => handleCounterfactualReplay(inspectedTrace.id)}
@@ -646,7 +600,7 @@ export default function TracingStudioPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setInspectedId(currentProof.after_trace.id)}
+                    onClick={() => inspect(currentProof.after_trace.id)}
                     className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-white border border-[#86EFAC] px-3 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#DCFCE7]"
                   >
                     Inspect replay
@@ -664,6 +618,7 @@ export default function TracingStudioPage() {
                     onClick={() => {
                       setProposal(currentProof.learned_rule);
                       setActiveTab('compare');
+                      window.history.replaceState(null, '', '/studio?tab=compare');
                     }}
                   >
                     Test in release gate →
@@ -706,13 +661,13 @@ export default function TracingStudioPage() {
               </div>
             )}
 
-            {/* Sub-Tabs inside opened trace (Workflow | Input & Output | Attributes & DB) */}
+            {/* Sub-Tabs inside opened trace (Workflow | Input & Output | Metrics & outcome) */}
             <div className="inline-flex flex-wrap rounded-xl border border-[#E5E3DC] bg-white p-1">
               {(
                 [
-                  ['workflow', 'Workflow & Audit'],
+                  ['workflow', 'Evidence & verdict'],
                   ['io', 'Input & Output'],
-                  ['attributes', 'Attributes & DB'],
+                  ['attributes', 'Metrics & outcome'],
                 ] as const
               ).map(([tabKey, tabLabel]) => (
                 <button
@@ -732,16 +687,6 @@ export default function TracingStudioPage() {
 
             {detailTab === 'workflow' ? (
               <div className="space-y-6">
-                <GroundingPanel
-                  key={'ground-' + inspectedTrace.id}
-                  id={inspectedTrace.id}
-                  select={(id) => {
-                    setSelectedStepId(id);
-                    document
-                      .getElementById('execution')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }}
-                />
                 <PromisePanel
                   key={inspectedTrace.id}
                   trace={inspectedTrace}
@@ -925,7 +870,8 @@ export default function TracingStudioPage() {
                       ['Trace ID', inspectedTrace.id],
                       ['Customer', inspectedTrace.customer_name],
                       ['Agent Version', inspectedTrace.agent_version],
-                      ['Model', 'gemini-3.5-flash-lite'],
+                      ['Agent model', String(inspectedTrace.steps.at(-1)?.metadata?.model ?? 'Not reported')],
+                      ['Evaluation scope', inspectedTrace.evaluation_profile === 'general' ? 'General assistant' : 'Support policy'],
                       ['Evaluation Method', inspectedTrace.evaluation.evaluation_method],
                       ['Verdict', inspectedTrace.evaluation.verdict],
                       ['Agent duration', duration(inspectedTrace.evaluation.metrics.latency_ms)],
@@ -973,13 +919,13 @@ export default function TracingStudioPage() {
             )}
           </motion.section>
         ) : activeTab === 'incidents' ? (
-          <IncidentPanel traces={traces} inspect={inspect} />
+          <IncidentPanel initialSource={source} onSource={switchSource} traces={traces} inspect={inspect} />
         ) : activeTab === 'impact' ? (
-          <PolicyImpact policy={workspace?.policy_docs || ''} traces={traces} />
+          <PolicyImpact initialSource={source} policy={workspace?.policy_docs || ''} traces={traces} />
         ) : activeTab === 'compare' ? (
           <ReleasePanel
             traces={traces}
-            tests={regressionTests}
+            tests={regressionTests.filter(test => traces.some(t => t.id === test.source_trace_id && t.origin !== 'demo'))}
             active={activeGuardrails}
             inspect={inspect}
             sync={() => syncWorkspace(false)}
@@ -994,14 +940,7 @@ export default function TracingStudioPage() {
                   Set the context for new evaluations and sandbox conversations.
                 </p>
               </div>
-              <a
-                href="/sandbox"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-sm font-medium"
-              >
-                Open Sandbox <ArrowUpRight size={15} />
-              </a>
+
             </div>
             <fieldset
               disabled={savingConfig}
@@ -1079,15 +1018,10 @@ export default function TracingStudioPage() {
                 </button>
               </div>
             </fieldset>
-            <div className="flex flex-wrap justify-between gap-3 items-center px-2 text-sm">
-              <p>After saving, import customer conversations, tool logs and outcomes.</p>
-              <button className="font-semibold text-blue-800" onClick={() => setIsUploadOpen(true)}>
-                Import interactions →
-              </button>
-            </div>
+
             <details>
               <summary className="cursor-pointer font-medium mb-3">
-                Developer integration · Python SDK
+                Developer integration · Python example
               </summary>
               <div className="min-w-0 bg-[#141413] text-[#F5F5F4] rounded-2xl p-6 flex flex-col gap-6">
                 <div className="flex items-center justify-between border-b border-[#5C5A55]/30 pb-4">
@@ -1121,6 +1055,18 @@ export default function TracingStudioPage() {
                 </pre>
               </div>
             </details>
+            <details><summary className="cursor-pointer">Data management</summary>
+                {traces.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearTraces}
+                    className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-2 text-xs font-medium text-[#5C5A55] hover:text-[#DC2626] hover:border-[#FCA5A5]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete traces across all sources
+                  </button>
+                )}
+            </details>
           </section>
         )}
       </main>
@@ -1132,12 +1078,7 @@ export default function TracingStudioPage() {
         onImported={() => syncWorkspace(false)}
       />
 
-      <LiveSimulatorModal
-        configured={configured}
-        isOpen={isSimOpen}
-        onClose={() => setIsSimOpen(false)}
-        onSimulated={handleNewTrace}
-      />
-    </div>
+
+    </Shell>
   );
 }
