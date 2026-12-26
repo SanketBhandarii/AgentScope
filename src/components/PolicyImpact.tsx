@@ -24,9 +24,9 @@ type Report = {
   }[];
 };
 const groups = ['new_risk', 'new_support', 'review', 'unchanged'];
-export function PolicyImpact({ policy, traces }: { policy: string; traces: InteractionTrace[] }) {
+export function PolicyImpact({ initialSource, policy, traces }: { initialSource: string; policy: string; traces: InteractionTrace[] }) {
   const [draft, setDraft] = useState(policy);
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useState(['external','sandbox','suite'].includes(initialSource) ? initialSource : 'external');
   const [version, setVersion] = useState('');
   const [filter, setFilter] = useState('');
   const [result, setResult] = useState<Report>();
@@ -51,11 +51,12 @@ export function PolicyImpact({ policy, traces }: { policy: string; traces: Inter
     }
   }
   const rows = result?.rows.filter((r) => !filter || r.change === filter) ?? [];
+  const comparable = result ? result.traces - result.unavailable - result.no_claims : 0;
   return (
     <section className="audit">
       <div>
         <h1>Policy impact</h1>
-        <p>Would the same replies still be supported under a different policy?</p>
+        <p>Which past answers would need updating if a rule changed? Edit a price or limit below, choose the saved conversations and click Simulate impact. This checks past answers without running the chatbot again.</p>
       </div>
       <article className="!bg-[#151b26] !text-white audit-stack">
         <div className="audit-row">
@@ -65,6 +66,9 @@ export function PolicyImpact({ policy, traces }: { policy: string; traces: Inter
           </span>
         </div>
         <fieldset disabled={busy} className="audit-stack">
+          <div className="text-xs text-slate-200">
+            {draft.trim() === policy.trim() ? 'Draft matches the current policy. Change a limit or price to test a revision.' : 'Unsaved simulation only. The original policy stays active.'}
+          </div>
           <textarea
             className="!bg-[#202937] !border-slate-600 font-code !leading-relaxed"
             rows={7}
@@ -83,11 +87,12 @@ export function PolicyImpact({ policy, traces }: { policy: string; traces: Inter
                 onChange={(e) => {
                   clear();
                   setScope(e.target.value);
+                  setVersion('');
                 }}
               >
-                <option value="all">All saved traces</option>
-                <option value="external">External interactions</option>
-                <option value="sandbox">Sandbox</option>
+                <option value="all">All sources including demos</option>
+                <option value="external">Imports &amp; webhooks</option>
+                <option value="sandbox">Chatbot tests (simulated)</option>
                 <option value="suite">Test suites</option>
               </select>
               <select
@@ -122,20 +127,22 @@ export function PolicyImpact({ policy, traces }: { policy: string; traces: Inter
         </fieldset>
       </article>
       <p>
-        Each reply is compared with its original policy evidence and your draft. This checks exact
-        wording and simple English eligibility windows. Retrieved documents and other evaluation
-        dimensions stay unchanged.
+        The check compares saved policy statements with the draft. It recognizes exact wording,
+        simple eligibility periods and standard baggage allowances and rates. Affected means a statement
+        gained or lost support, or needs review. The original verdict stays unchanged.
       </p>
       {error && <p role="alert">{error}</p>}
       {result && (
         <>
           <div className="audit-grid" role="status">
             <article>
-              <small>Affected traces</small>
+              <small>Affected conversations</small>
               <strong>
-                {result.affected_traces} / {result.traces - result.unavailable - result.no_claims}
+                {comparable > 0
+                  ? `${result.affected_traces} / ${result.traces} (${Math.round(100 * result.affected_traces / result.traces)}%)`
+                  : result.traces ? 'No comparable replies' : 'No conversations selected'}
               </strong>
-              <p>{result.traces} traces in scope</p>
+              <p>{result.traces} selected · {comparable} assessed · {result.traces - comparable} unassessed</p>
             </article>
             <article>
               <small>Claims checked</small>
@@ -150,10 +157,12 @@ export function PolicyImpact({ policy, traces }: { policy: string; traces: Inter
           </div>
           {!result.rows.length ? (
             <article>
-              No comparable statements. Import a policy example or broaden your filters.
+              {!result.traces ? 'No conversations match this source and version. Check the filters or import data.' :
+                'No comparable statements. Use a saved reply that quotes a policy rule. Tool failures and refusals often contain no policy facts.'}
             </article>
           ) : (
             <>
+              <p>{result.affected_traces ? 'Open a changed claim below to see the original and draft evidence.' : 'No recognized claim changed support. Check the source and edit a rule quoted below.'}</p>
               <div className="audit-actions">
                 {['', ...groups].map((g) => (
                   <button
