@@ -142,6 +142,7 @@ class ComparisonFields(BaseModel):
 
 
 class InteractionTrace(ComparisonFields):
+    evaluation_profile: Literal["workspace", "general"] = "workspace"
     policy_id: Optional[str] = None
     proposed_rule: Optional[str] = None
     origin: TraceOrigin = "legacy"

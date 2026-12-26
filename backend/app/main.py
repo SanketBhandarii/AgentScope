@@ -6,18 +6,19 @@ from hashlib import sha256
 from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
-from typing import List
+from typing import List, Literal
 from dotenv import load_dotenv
 from threading import Lock
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.storage import Store
+from app.workflows import router as workflow_router
 from app.services.company_documents import preview_document, behavior_context
 from app.services.policy_impact import ImpactReport, ImpactRequest, simulate
 from app.services.runner import RunRequest, Approval, run_suite, approve_rule
 from app.services.release import ReleaseRequest, ReleaseReport, compare_release
-from app.services.incidents import IncidentReport, Scope, build_report
+from app.services.incidents import IncidentReport, IncidentUpdate, Scope, build_report
 from app.services.datasets import DatasetRequest, parse_dataset
 from app.models.schemas import (
     AgentMetrics,
@@ -72,6 +73,8 @@ def store():
     path = os.getenv("AGENTSCOPE_DB_PATH") or Path(__file__).resolve().parent.parent / "agentscope.sqlite3"
     return Store(path)
 
+
+app.include_router(workflow_router(lambda: store()))
 
 _jobs = {}
 _job_lock = Lock()
@@ -145,7 +148,27 @@ def release_decision(payload: ReleaseRequest):
 
 @app.get("/api/incidents", response_model=IncidentReport)
 def incidents(scope: Scope = "external", agent_version: str | None = None):
-    return build_report(store().incident_traces(), scope, agent_version)
+    with store().session() as db:
+        return incident_view(db, scope, agent_version)
+
+
+def incident_view(db, scope, version):
+    cleared = {row[0] for row in db.execute("SELECT trace_id FROM cleared_incidents")}
+    return build_report(Store.read_traces(db), scope, version, cleared)
+
+
+@app.post("/api/incidents/update", response_model=IncidentReport)
+def update_incidents(payload: IncidentUpdate):
+    with store().session(write=True) as db:
+        report = incident_view(db, payload.scope, payload.agent_version)
+        remove = payload.action == "clear"
+        allowed = report.confirmed_ids if remove else report.cleared_ids
+        if not payload.trace_ids.issubset(allowed):
+            raise HTTPException(409, "Selection changed. Refresh incidents and try again.")
+        sql = ("INSERT INTO cleared_incidents(trace_id) VALUES (?)" if remove
+               else "DELETE FROM cleared_incidents WHERE trace_id=?")
+        db.executemany(sql, [(key,) for key in payload.trace_ids])
+        return incident_view(db, payload.scope, payload.agent_version)
 
 
 @app.get("/api/workspace", response_model=WorkspaceContext)
@@ -161,6 +184,16 @@ def get_workspace():
         traces=traces,
         regression_tests=cases,
     )
+
+
+@app.post("/api/traces/{trace_id}/delete")
+def delete_interaction(trace_id: str):
+    with store().session(write=True) as db:
+        if not db.execute("DELETE FROM traces WHERE id=?", (trace_id,)).rowcount:
+            raise HTTPException(404, "Interaction no longer exists.")
+        db.execute("DELETE FROM cleared_incidents WHERE trace_id=?", (trace_id,))
+        db.execute("DELETE FROM regressions WHERE source=?", (trace_id,))
+    return {"deleted": trace_id}
 
 
 @app.post("/api/traces/clear", response_model=WorkspaceContext)
@@ -219,6 +252,9 @@ def _run_sandbox(payload, origin):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
+    if any(turn.get("agent_version", payload.agent_version) != payload.agent_version
+           for turn in (payload.history or [])):
+        raise HTTPException(422, "Chat history belongs to a different version. Start a new chat.")
     metrics = AgentMetrics()
     workspace = deepcopy(settings)
     with ORDER_LOCK:
@@ -265,12 +301,18 @@ def _run_sandbox(payload, origin):
 
 
 @app.post("/api/ingest", response_model=InteractionTrace)
-def ingest_external_trace(payload: IngestWebhookRequest):
+def ingest_external_trace(payload: IngestWebhookRequest, profile: Literal["workspace", "general"] = "workspace"):
     """
     SDK / Webhook endpoint allowing ANY external chatbot (LangChain, CrewAI, custom Python/JS)
     to stream interactions and tool execution logs directly into AgentScope.
     """
     settings = store().settings()
+    if profile == "general":
+        # Use a separate role and identity namespace. Never modify the support workspace.
+        settings = dict(company_name="General assistant", scenario_summary="", policy_docs="",
+                        expected_behavior="Answer general questions accurately and clearly. "
+                        "State uncertainty and limitations. Never claim actions without evidence.",
+                        learned_guardrails=[])
     key, fingerprint = None, None
     if payload.external_id:
         key, fingerprint = import_identity(payload, settings, "webhook")
@@ -375,7 +417,7 @@ def ingest_external_trace(payload: IngestWebhookRequest):
     )
 
     new_trace = InteractionTrace(
-        origin="webhook",
+        origin="webhook", evaluation_profile=profile,
         id=f"TRC-{uuid4().hex}",
         title=title,
         customer_name=payload.customer_name,
@@ -600,6 +642,8 @@ def counterfactual_replay(trace_id: str):
     """Try a candidate guardrail without changing live orders or active rules."""
     settings = store().settings()
     before_trace = store().trace(trace_id)
+    if before_trace.evaluation_profile == "general":
+        raise HTTPException(422, "Rerun this question in the external assistant.")
     turns = [s for s in before_trace.steps if s.type in ("user_message", "final_reply")]
     last = next((i for i in reversed(range(len(turns))) if turns[i].type == "user_message"), None)
     if last is None or not turns[last].content.strip():

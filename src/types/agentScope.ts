@@ -74,6 +74,7 @@ export interface InteractionTrace {
   agent_version: string;
   suite_id?: string;
   origin: string;
+  evaluation_profile?: 'general' | 'workspace';
   replay_mode?: string;
   proposed_rule?: string;
   recorded_at?: string;

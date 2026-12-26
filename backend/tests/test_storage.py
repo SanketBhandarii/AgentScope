@@ -79,6 +79,23 @@ class StorageTests(DatabaseCase):
             main.import_dataset(dataset(record("one"), record("two")))
         self.assertEqual(before, self.db.counts())
 
+    def test_general_webhook_isolated_from_support_policy(self):
+        original = self.db.settings()
+        payload = main.IngestWebhookRequest(external_id="same", customer_message="Why is the sky blue?",
+                                          agent_reply="Rayleigh scattering.")
+        with patch("app.main.run_evaluation_pipeline", wraps=main.run_evaluation_pipeline) as evaluate:
+            general = main.ingest_external_trace(payload, "general")
+            self.assertEqual(evaluate.call_args.kwargs["policy_docs"], "")
+            self.assertNotIn(original["company_name"], evaluate.call_args.kwargs["expected_behavior"])
+            self.assertEqual(main.ingest_external_trace(payload, "general").id, general.id)
+            support = main.ingest_external_trace(payload)
+            self.assertEqual(evaluate.call_args.kwargs["policy_docs"], original["policy_docs"])
+        self.assertNotEqual(support.id, general.id)
+        self.assertEqual(self.db.trace(general.id).evaluation_profile, "general")
+        self.assertEqual(self.db.settings(), original)
+        with self.assertRaises(HTTPException):
+            main.counterfactual_replay(general.id)
+
     def test_webhook_idempotency(self):
         payload = main.IngestWebhookRequest(external_id="web-1", agent_reply="Hi")
         first = main.ingest_external_trace(payload)
