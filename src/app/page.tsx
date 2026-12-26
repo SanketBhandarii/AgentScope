@@ -1,4 +1,5 @@
 'use client';
+import { sourceLabel } from '@/components/workflows/Shell';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -86,7 +87,7 @@ export default function ClayLandingPage() {
           <div className="flex items-center gap-3">
             <div className="hidden sm:block">
             <TinctureSloshButton
-              label="Live chatbot"
+              label="Test chatbot"
               href="/sandbox"
               target="_blank"
               variant="light"
@@ -96,7 +97,7 @@ export default function ClayLandingPage() {
 
             </div>
             <TinctureSloshButton
-              label="Start tracing"
+              label="Open Studio"
               href="/studio"
               variant="blue"
               width={136}
@@ -118,14 +119,14 @@ export default function ClayLandingPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 mb-12">
               <TinctureSloshButton
-                label="Start tracing"
+                label="Open Studio"
                 href="/studio"
                 variant="blue"
                 width={190}
                 height={54}
               />
               <TinctureSloshButton
-                label="Open live chatbot"
+                label="Test chatbot"
                 href="/sandbox"
                 target="_blank"
                 variant="light"
@@ -141,7 +142,7 @@ export default function ClayLandingPage() {
               <div className="bg-white border-b border-[#E5E3DC] px-5 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-[14px] font-medium text-[#111111]">
-                    {heroTrace ? `${heroTrace.id.slice(0,12)} · ${heroTrace.title}` : 'Live Trace Audit'}
+                    {heroTrace ? `${sourceLabel(heroTrace)} · ${heroTrace.id.slice(0,12)} · ${heroTrace.title}` : 'Interaction evidence'}
                   </span>
                 </div>
                 <Link
@@ -161,7 +162,7 @@ export default function ClayLandingPage() {
                 />
               ) : (
                 <div className="p-12 text-center text-sm text-[#5C5A55]">
-                  Loading live traces from FastAPI...
+                  No interaction loaded. Open Studio to import a conversation.
                 </div>
               )}
             </div>
@@ -242,7 +243,7 @@ export default function ClayLandingPage() {
                   showcaseTab === 'v1' ? 'bg-white text-[#111111] shadow-xs' : 'text-[#5C5A55]'
                 }`}
               >
-                Agent v1.0
+                v1.0 example
               </button>
               <button
                 onClick={() => setShowcaseTab('v2')}
@@ -250,7 +251,7 @@ export default function ClayLandingPage() {
                   showcaseTab === 'v2' ? 'bg-white text-[#111111] shadow-xs' : 'text-[#5C5A55]'
                 }`}
               >
-                Agent v2.0
+                v2.0 example
               </button>
             </div>
 
@@ -288,7 +289,7 @@ export default function ClayLandingPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-12">
               <div className="lg:col-span-6 flex flex-col gap-3">
                 <span className="text-[12px] tracking-[0.9px] font-semibold uppercase text-[#111111]">
-                  EVIDENCE GROUNDING
+                  FICTIONAL REFUND EXAMPLE
                 </span>
                 <h2 className="font-display text-[30px] leading-[36px] lg:text-[48px] lg:leading-[54px] tracking-[-1.4px] font-medium text-[#111111]">
                   Catch false claims before customers notice
@@ -296,13 +297,13 @@ export default function ClayLandingPage() {
               </div>
               <div className="lg:col-span-6 lg:pl-12 flex flex-col items-start gap-5">
                 <p className="text-[18px] leading-[28px] text-[#5C5A55]">
-                  Pair deterministic database verification with structured Gemini policy auditing so every verdict points to exact execution proof.
+                  This illustration uses a fictional store order. Open Studio to check your own records.
                 </p>
                 <Link
                   href="/studio"
                   className="inline-flex items-center justify-center gap-2 bg-[#0A0A0A] text-white px-5 py-2.5 rounded-[12px] text-[14px] font-medium hover:bg-[#2E2C29] transition-colors"
                 >
-                  Open Tracing Studio
+                  Open Studio
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -371,7 +372,7 @@ export default function ClayLandingPage() {
                 <div className="flex items-center justify-between border-b border-[#5C5A55]/30 pb-4">
                   <div>
                     <h3 className="text-[18px] font-semibold">
-                      Stream traces to AgentScope
+                      Example integration · send a test record
                     </h3>
                     <p className="text-[13px] text-[#D1CEC5]">
                       POST http://127.0.0.1:8000/api/ingest
@@ -444,7 +445,7 @@ export default function ClayLandingPage() {
                 href="/studio"
                 className="inline-flex items-center justify-center gap-2 bg-[#0A0A0A] text-white px-5 py-2.5 rounded-[12px] text-[14px] font-medium hover:bg-[#2E2C29] transition-colors"
               >
-                Start tracing
+                Open Studio
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -476,7 +477,7 @@ export default function ClayLandingPage() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[12px] tracking-[0.9px] font-semibold uppercase text-[#5C5A55]">
-                        {activeProven.id} · {activeProven.agent_version}
+                        {sourceLabel(activeProven)} · {activeProven.id} · {activeProven.agent_version}
                       </span>
                       <Link
                         href={`/studio?trace=${activeProven.id}`}

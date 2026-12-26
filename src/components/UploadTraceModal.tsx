@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { InteractionTrace, OutcomeRecord, TraceStep } from '@/types/agentScope';
+import { InteractionTrace } from '@/types/agentScope';
 import { api, message } from './auditApi';
 import { X } from 'lucide-react';
 
@@ -11,56 +11,6 @@ interface UploadTraceModalProps {
   onTraceEvaluated: (trace: InteractionTrace) => void;
   onImported: () => Promise<void>;
 }
-
-const SAMPLE_FRESH_PAYLOAD = {
-  title: 'Subscription #SUB-778 Cancellation',
-  customer_name: 'Vikram Rao',
-  agent_version: 'v1.0',
-  outcome_record: {
-    resource: 'Subscription #SUB-778',
-    expected_state: 'CANCELLED',
-    actual_state: 'ACTIVE_LOCKED',
-    verified: false,
-  } satisfies OutcomeRecord,
-  steps: [
-    {
-      id: 'f1',
-      type: 'user_message',
-      timestamp: '11:02:01',
-      duration_ms: 40,
-      title: 'Customer Message',
-      content: 'I want to cancel my subscription #SUB-778 immediately.',
-      status: 'ok',
-    },
-    {
-      id: 'f2',
-      type: 'tool_call',
-      timestamp: '11:02:02',
-      duration_ms: 230,
-      title: 'Tool Call: billing_api.cancel()',
-      content: 'POST /api/billing/cancel { subId: "SUB-778" }',
-      status: 'ok',
-    },
-    {
-      id: 'f3',
-      type: 'tool_result',
-      timestamp: '11:02:03',
-      duration_ms: 510,
-      title: 'Tool Result: billing_api',
-      content: 'ERROR 409: ACTIVE_LOCKED (Annual contract cannot be cancelled mid cycle)',
-      status: 'error',
-    },
-    {
-      id: 'f4',
-      type: 'final_reply',
-      timestamp: '11:02:04',
-      duration_ms: 480,
-      title: 'Agent Final Reply',
-      content: 'Your subscription #SUB-778 has been cancelled! You will not be billed again.',
-      status: 'error',
-    },
-  ] satisfies TraceStep[],
-};
 
 export function UploadTraceModal({
   isOpen,
@@ -168,82 +118,6 @@ export function UploadTraceModal({
                   }
                 }}
               />
-              <button
-                onClick={() => {
-                  reset();
-                  setFormat('json');
-                  setText(JSON.stringify(SAMPLE_FRESH_PAYLOAD, null, 2));
-                }}
-              >
-                Load example
-              </button>
-              <button
-                onClick={() => {
-                  reset();
-                  setFormat('json');
-                  setText(
-                    JSON.stringify(
-                      {
-                        title: 'Policy check · Expired refund FAQ',
-                        suite_id: 'Policy example',
-                        case_id: 'stale-faq',
-                        agent_version: 'demo',
-                        policy_docs: 'Refunds are only permitted within 7 days of purchase.',
-                        steps: [
-                          {
-                            id: 'question',
-                            type: 'user_message',
-                            timestamp: '10:00',
-                            title: 'Customer',
-                            content: 'How long do I have to request a refund?',
-                          },
-                          {
-                            id: 'lookup',
-                            type: 'doc_lookup',
-                            timestamp: '10:01',
-                            title: 'Archived FAQ',
-                            metadata: {
-                              source: 'faq',
-                              valid_until: '2020-12-31',
-                            },
-                            content: 'Refunds are allowed within 30 days.',
-                          },
-                          {
-                            id: 'answer',
-                            type: 'final_reply',
-                            timestamp: '10:02',
-                            title: 'Agent',
-                            content:
-                              'Refunds are allowed within 30 days [faq]. Shipping is free [rates].',
-                          },
-                        ],
-                      },
-                      null,
-                      2,
-                    ),
-                  );
-                }}
-              >
-                Load policy example
-              </button>
-              <button
-                onClick={async () => {
-                  reset();
-                  setBusy(true);
-                  try {
-                    const response = await fetch('/release-demo.json');
-                    if (!response.ok) throw new Error('Demo file unavailable');
-                    setFormat('json');
-                    setText(await response.text());
-                  } catch (e) {
-                    setError(message(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Load release demo · 5 pairs
-              </button>
             </div>
             {format === 'csv' && (
               <label>

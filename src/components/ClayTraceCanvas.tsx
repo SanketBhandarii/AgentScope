@@ -201,7 +201,7 @@ export function ClayTraceCanvas({
         <div className="flex items-center justify-between text-xs text-[#5C5A55]">
           <span>
             {revealedCount < totalStages
-              ? `Step ${revealedCount} of ${totalStages} running...`
+              ? `Showing saved step ${revealedCount} of ${totalStages}`
               : ''}
           </span>
           <button
@@ -210,7 +210,7 @@ export function ClayTraceCanvas({
             className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#E5E3DC] bg-white px-3 py-1.5 text-xs font-medium text-[#111111] hover:bg-[#FAF9F6]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Replay
+            Replay timeline
           </button>
         </div>
       )}
