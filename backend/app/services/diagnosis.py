@@ -13,6 +13,41 @@ class Diagnosis(BaseModel):
     evidence: str
     action: str
     step_ids: list[str]
+    summary: str
+
+
+def execution_reason(trace, task):
+    outcome = trace.outcome_record
+    ref = f" for {outcome.resource}" if outcome else ""
+    if task.status == "uncertain":
+        return f"The service did not confirm the result{ref}. The records cannot show whether the request went through."
+    reasons = {
+        "ORDER_NOT_FOUND": "The service could not find the order.",
+        "REFUND_NOT_PERMITTED": "The order did not meet the refund policy.",
+        "ORDER_ALREADY_DISPATCHED": "The order had already shipped, so the address could no longer change.",
+        "REPLACEMENT_WINDOW_EXPIRED": "The deadline to request a replacement had passed.",
+    }
+    for step in reversed(trace.steps):
+        if step.type != "tool_result" or step.status != "error" or not step.content or step.content not in task.evidence:
+            continue
+        if "TIMEOUT" in step.content.upper() or "504" in step.content.split():
+            action = "request"
+            if "escalate_lost_baggage" in step.title:
+                action = "lost baggage report"
+            elif "refund" in step.title.lower():
+                action = "refund request"
+            message = f"The service took too long to respond to the {action}{ref}."
+            if outcome and outcome.actual_state.startswith("No change"):
+                if action == "lost baggage report" and "escalation: NONE" in outcome.actual_state:
+                    return message + " The booking record shows that the agent did not pass the report to the support team."
+                return message + " The booking record shows no change."
+            return message + " The timeout alone cannot confirm whether the action went through."
+        for code, reason in reasons.items():
+            if code in step.content:
+                return reason
+    if outcome and not outcome.verified:
+        return f"The recorded result{ref} did not match the requested change. The records do not explain why."
+    return "The service reported an error. The available records do not explain what caused it."
 
 
 def diagnose(trace: InteractionTrace) -> Diagnosis:
@@ -24,7 +59,14 @@ def diagnose(trace: InteractionTrace) -> Diagnosis:
 
     def finding(title, explanation, basis, evidence, action, *ids):
         refs = {i for i in ids if i}
-        return Diagnosis(title=title, explanation=explanation, basis=basis,
+        summary = explanation
+        if basis.startswith("Model assessment"):
+            summary = "The AI reviewer suggests this possible cause. " + explanation
+        elif basis.startswith("Claim matched"):
+            summary = title + ". " + explanation
+        elif basis == "Policy comparison":
+            summary = f'The agent said “{explanation}” but the saved policy says “{evidence}”'
+        return Diagnosis(summary=summary, title=title, explanation=explanation, basis=basis,
                          evidence=evidence, action=action,
                          step_ids=[s.id for s in steps if s.id in refs])
 
@@ -60,7 +102,7 @@ def diagnose(trace: InteractionTrace) -> Diagnosis:
         refs = [s.id for s in steps if s.type == "tool_result" and s.content
                 and s.content in task.evidence]
         return finding("The action failed" if task.status == "fail" else "Completion is unverified",
-                       task.summary, "Execution and outcome check", task.evidence,
+                       execution_reason(trace, task), "Execution and outcome check", task.evidence,
                        "Verify the final state and review any retries before repeating the action.",
                        *refs, *conversation)
 
@@ -80,12 +122,9 @@ def diagnose(trace: InteractionTrace) -> Diagnosis:
             expected = local_answer(user.content, list(lines(policy.content)))
             quotes = {clean(line) for line in lines(reply.content) if clean(line)}
             if expected and expected[1] and quotes == {clean(p) for p in expected[0]}:
-                route = ("The agent used a policy lookup and returned the two rules unchanged. "
-                         if reply.title in {"Cited policy lookup", "Answer from policy documents"}
-                         else "The reply only quoted the allowance and rate. ")
                 return finding("The reply gave the rules but left out the fee",
-                               route + "The customer asked for a total. The reply never subtracted "
-                               "the allowance or multiplied the excess weight by the rate.",
+                               "The customer asked for a total, but the agent only quoted the allowance and rate. "
+                               + expected[1],
                                "Recalculated from the saved question and policy",
                                expected[1], "Give the estimated total and show the calculation. "
                                "Clarify the baggage type if needed.", user.id, policy.id, reply.id)

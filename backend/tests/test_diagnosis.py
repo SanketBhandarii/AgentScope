@@ -52,6 +52,8 @@ class DiagnosisTests(unittest.TestCase):
                  step("a", "final_reply", "The service timed out. Please contact support.")]
         report = diagnose(saved(steps))
         self.assertIn("504", report.evidence)
+        self.assertIn("too long", report.summary)
+        self.assertNotIn("504", report.summary)
         self.assertIn("t", report.step_ids)
         steps[1] = step("t", "tool_result", "No confirmation", "missing")
         self.assertIn("unverified", diagnose(saved(steps)).title)

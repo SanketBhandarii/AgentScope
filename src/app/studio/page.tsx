@@ -713,10 +713,7 @@ export default function TracingStudioPage() {
                 </div>
 
                 {inspectedTrace.evaluation.verdict !== 'solved' && (
-                  <RootCausePanel key={inspectedTrace.id} trace={inspectedTrace} select={(id) => {
-                    setSelectedStepId(id);
-                    document.getElementById('execution')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }} />
+                  <RootCausePanel key={inspectedTrace.id} trace={inspectedTrace} />
                 )}
 
                 <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
