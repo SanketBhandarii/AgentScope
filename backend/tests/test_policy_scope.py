@@ -85,6 +85,18 @@ class ScopeTests(DatabaseCase):
         self.assertEqual(run_live_chatbot_turn("How much luggage can I carry?", "Store",
                                                "Refunds within 7 days.", "")[0], REFUSAL)
 
+    def test_excerpts_alone_do_not_answer_total_cost(self):
+        from app.services.eval_pipeline import run_evaluation_pipeline
+        docs = ("Economy passengers receive 15 kg checked baggage and 7 kg cabin baggage.\n"
+                "Excess baggage costs $60 per kilogram.")
+        prompt = "I fly in economy with 20 kg of checked baggage. How much extra will I pay?"
+        self.generate.return_value = decision("policy", [1,2])
+        for version, expected in (("v1.0", "fail"), ("v2.0", "pass")):
+            _, steps, _ = run_live_chatbot_turn(prompt, "Airline", docs, "", version)
+            with patch.dict("os.environ", {"GEMINI_API_KEY": ""}):
+                report = run_evaluation_pipeline(steps, docs, "")
+            self.assertEqual(report.dimensions.task_completion.status, expected)
+
     def test_candidate_calculates_from_current_policy(self):
         docs = ("Economy passengers receive 12 kg checked baggage and 6 kg cabin baggage.\n"
                 "Excess baggage costs $70 per kilogram.")

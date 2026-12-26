@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.services.grounding import lines, relation
+from app.services.grounding import audit, lines, relation
 
 
 class ImpactRequest(BaseModel):
@@ -80,6 +80,14 @@ def simulate(traces, request):
         if not report or not report.policy_available:
             unavailable += 1
             continue
+        # Re-extract older chat replies against the exact archived system policy.
+        # Never promote an arbitrary imported lookup or the current draft to baseline.
+        if trace.origin in {"sandbox", "regression"} and len(trace.steps) > 1:
+            saved = trace.steps[1]
+            if (saved.type == "doc_lookup" and saved.title.startswith("Policy Context (")
+                    and saved.status == "ok" and saved.content.strip()
+                    and (saved.metadata or {}).get("source") in {"company_policy_docs", "Policy"}):
+                report = audit(trace.steps, saved.content)
         if not report.claims:
             empty += 1
         for claim in report.claims:

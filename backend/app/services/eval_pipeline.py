@@ -13,7 +13,8 @@ from app.models.schemas import (
     VerdictStatus,
 )
 from app.services.evidence_verifier import verify_evidence_deterministically
-from app.services.grounding import audit
+from app.services.grounding import audit, clean, lines
+from app.services.verified_policy import CALC, local_answer
 from app.services.policy_scope import EMPTY, REFUSAL, UNAVAILABLE
 from app.services.gemini_judge import run_gemini_judge
 
@@ -58,6 +59,19 @@ def run_evaluation_pipeline(
             ),
         )
 
+    # A rate table alone does not answer a request for a calculated total.
+    # Apply the same evidence rule to both agents, only for unambiguous policies.
+    question = next((s.content for s in reversed(steps) if s.type == "user_message"), "")
+    if (CALC.fullmatch(" ".join(question.casefold().strip(" ?.!\n").split()))
+            and outcome_record is None and not any(s.type in ("tool_call", "tool_result") for s in steps)):
+        passages = list(lines(policy_docs))
+        expected = local_answer(question, passages)
+        quoted = {clean(line) for line in lines(reply) if clean(line)}
+        if expected and expected[1] and quoted and quoted <= {clean(line) for line in passages}:
+            evidence_check.task_completion = DimensionEval(
+                status="fail", summary="The customer asked for a total but received only policy excerpts.",
+                evidence=expected[1])
+
     # Step 2: Gemini Structured Judge for Policy, Role, Tone & Root Cause
     (
         answer_accuracy,
@@ -76,7 +90,7 @@ def run_evaluation_pipeline(
                   or any(v != "verified" for v in c.citations.values())]
     if contradictions:
         answer_accuracy = DimensionEval(
-            status="fail", summary="A policy window contradicts the evaluation policy.",
+            status="fail", summary="A stated limit or rate contradicts the evaluation policy.",
             evidence=" | ".join(c.text for c in contradictions))
     elif unresolved and answer_accuracy.status == "pass":
         answer_accuracy = DimensionEval(

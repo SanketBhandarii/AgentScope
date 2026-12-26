@@ -2,6 +2,7 @@
 import re
 from datetime import datetime, timezone, date
 
+from app.services.verified_policy import LIMIT, PRICE
 from app.models.schemas import GroundingClaim, GroundingReport, Passage
 
 CITE = re.compile(r"\[([\w.:-]+)\]")
@@ -47,9 +48,24 @@ def window(text):
     return int(value), unit
 
 
+def baggage_rule(text):
+    # Match only fully scoped, unqualified rules. Never compare different cabins.
+    text = clean(text)
+    if match := LIMIT.fullmatch(text):
+        return ("allowance", match[1]), tuple(map(int, re.findall(r"\d+", text)))
+    if match := PRICE.fullmatch(text):
+        return ("price", match[1]), (int(match[2]),)
+    return None
+
+
 def relation(claim, passage):
     if clean(claim) == clean(passage):
         return "supports"
+    if rule := baggage_rule(claim):
+        other = baggage_rule(passage)
+        if not other or rule[0] != other[0]:
+            return "unrelated"
+        return "supports" if rule[1] == other[1] else "contradicts"
     if not topics(claim).intersection(topics(passage)):
         return "unrelated"
     a, b = window(claim), window(passage)
@@ -81,7 +97,7 @@ def audit(steps, policy=None):
             continue
         for text in lines(step.content):
             refs = CITE.findall(text)
-            if text.endswith("?") or not (refs or (topics(text) and (RULE.search(text) or WINDOW.search(text)))):
+            if text.endswith("?") or not (refs or baggage_rule(text) or (topics(text) and (RULE.search(text) or WINDOW.search(text)))):
                 continue
             passages = []
             for source, step_id, chunks, age in docs:
