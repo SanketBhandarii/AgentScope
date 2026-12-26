@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models.schemas import AgentMetrics, InteractionTrace, RegressionTest
 from app.services.company_documents import behavior_context
 from app.services.eval_pipeline import run_evaluation_pipeline
+from app.services.gemini_keys import has_gemini_key
 from app.services.release import ReleaseRequest, compare_release
 from app.services.sandbox_agent import run_live_chatbot_turn
 from app.services.store_tools import isolated_orders
@@ -66,7 +67,7 @@ def run_suite(store, request):
                 or any((s.metadata or {}).get("execution_error") for s in source.steps)):
             raise HTTPException(422, "Choose sandbox conversations with a saved starting state.")
         sources.append((source, prompt))
-    if not os.getenv("GEMINI_API_KEY"):
+    if not has_gemini_key():
         raise HTTPException(503, "Configure GEMINI_API_KEY on the backend before running a suite.")
     settings = store.settings()
     for source, _ in sources:

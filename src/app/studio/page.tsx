@@ -688,6 +688,12 @@ export default function TracingStudioPage() {
 
             {detailTab === 'workflow' ? (
               <div className="space-y-6">
+                {inspectedTrace.evaluation.verdict !== 'solved' && (
+                  <RootCausePanel
+                    key={`rc-${inspectedTrace.id}`}
+                    trace={inspectedTrace}
+                  />
+                )}
                 <PromisePanel
                   key={inspectedTrace.id}
                   trace={inspectedTrace}
@@ -711,10 +717,6 @@ export default function TracingStudioPage() {
                     />
                   </div>
                 </div>
-
-                {inspectedTrace.evaluation.verdict !== 'solved' && (
-                  <RootCausePanel key={inspectedTrace.id} trace={inspectedTrace} />
-                )}
 
                 <div className="bg-white border border-[#E5E3DC] rounded-2xl p-6 space-y-5">
                   <div>

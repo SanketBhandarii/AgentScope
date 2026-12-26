@@ -44,23 +44,29 @@ def home():
 
 @app.post("/chat")
 def chat(request: ChatRequest):
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
+    keys = [k for k in (os.getenv("GEMINI_API_KEY"), os.getenv("GEMINI_API_KEY_BACKUP")) if k]
+    if not keys:
         raise HTTPException(503, "Set GEMINI_API_KEY in backend/.env and restart Fieldnote.")
     history = [(turn.role, turn.text) for turn in request.history]
     question = request.message.strip()
-    try:
-        chain = prompt | ChatGoogleGenerativeAI(
-            model=model, google_api_key=key, temperature=0.3, max_retries=1,
-            timeout=30, max_output_tokens=1500,
-        )
-        started_at = datetime.now(timezone.utc).isoformat()
-        start = perf_counter()
-        result = chain.invoke({"history": history, "question": question})
-        elapsed = round((perf_counter() - start) * 1000)
-        answer = str(result.text).strip()
-    except Exception:
-        raise HTTPException(502, "Gemini request failed. Check the model, key, network and quota.") from None
+    result = None
+    elapsed = 0
+    started_at = datetime.now(timezone.utc).isoformat()
+    for idx, key in enumerate(keys):
+        try:
+            chain = prompt | ChatGoogleGenerativeAI(
+                model=model, google_api_key=key, temperature=0.3, max_retries=1,
+                timeout=30, max_output_tokens=1500,
+            )
+            started_at = datetime.now(timezone.utc).isoformat()
+            start = perf_counter()
+            result = chain.invoke({"history": history, "question": question})
+            elapsed = round((perf_counter() - start) * 1000)
+            break
+        except Exception:
+            if idx + 1 >= len(keys):
+                raise HTTPException(502, "Gemini request failed. Check the model, key, network and quota.") from None
+    answer = str(result.text).strip()
     if not answer:
         raise HTTPException(502, "Gemini returned no answer. Try rephrasing your question.")
     tokens = (result.usage_metadata or {}).get("total_tokens")

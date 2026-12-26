@@ -48,6 +48,7 @@ from app.services.autoprobe import (
 from app.services.grounding import audit
 from app.services.promises import inspect_promises
 from app.services.eval_pipeline import run_evaluation_pipeline
+from app.services.gemini_keys import has_gemini_key
 from app.services.sandbox_agent import run_live_chatbot_turn
 from app.services.store_tools import ORDER_LOCK, isolated_orders
 from app.services.workspace_tools import records, describe
@@ -130,7 +131,7 @@ def health_check():
     return {
         "status": "ok",
         "service": "agentscope-fastapi",
-        "gemini_configured": bool(os.getenv("GEMINI_API_KEY")),
+        "gemini_configured": has_gemini_key(),
         "model": os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
         "traces_count": traces,
         "regression_tests_count": cases,

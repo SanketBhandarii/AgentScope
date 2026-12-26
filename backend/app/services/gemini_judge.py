@@ -5,6 +5,7 @@ from google import genai
 from google.genai import types
 from app.models.schemas import DimensionEval, RootCauseFix, TraceStep
 from app.services.evidence_verifier import EvidenceCheckResult
+from app.services.gemini_keys import call_with_gemini_fallback, has_gemini_key
 
 
 class GeminiJudgeOutput(BaseModel):
@@ -49,12 +50,10 @@ def run_gemini_judge(
     evidence_check: EvidenceCheckResult,
     company_name: str = "ABC Store",
 ) -> Tuple[DimensionEval, DimensionEval, DimensionEval, RootCauseFix, Optional[int], str]:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
+    if not has_gemini_key():
         return _fallback_judge(steps, evidence_check)
 
     try:
-        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000))
         trace_log = "\n".join(
             f"[{s.type.upper()} | status={s.status}] {s.title}: {s.content}"
             for s in steps
@@ -90,14 +89,16 @@ Return structured JSON evaluating:
 3. communication (clarity, politeness, tone)
 4. root_cause_fix (concise cause and 2-3 actionable engineering steps to fix it; confidence="uncertain" if logs are missing).
 """
-        response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=GeminiJudgeOutput,
-                temperature=0.1,
-            ),
+        response = call_with_gemini_fallback(
+            lambda client: client.models.generate_content(
+                model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=GeminiJudgeOutput,
+                    temperature=0.1,
+                ),
+            )
         )
         parsed = response.parsed
         if isinstance(parsed, GeminiJudgeOutput):

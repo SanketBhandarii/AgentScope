@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types
 
 from app.models.schemas import AgentMetrics, OutcomeRecord, TraceStep
+from app.services.gemini_keys import call_with_gemini_fallback, has_gemini_key
 from app.services.grounding import lines
 from app.services.workspace_tools import profile, simulate_booking
 from app.services.verified_policy import local_answer, cited_answer
@@ -173,20 +174,18 @@ def run_live_chatbot_turn(
         if local:
             return answer_policy(*local, local=True)
 
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
+    if not has_gemini_key():
         return finish_scope(UNAVAILABLE, "Policy check unavailable", True)
 
     def generate(**kwargs):
         nonlocal last_model_ms
         start = time.perf_counter()
-        response = client.models.generate_content(**kwargs)
+        response = call_with_gemini_fallback(lambda client: client.models.generate_content(**kwargs))
         last_model_ms = round((time.perf_counter() - start) * 1000)
         token_counts.append(getattr(response.usage_metadata, "total_token_count", None))
         return response
 
     try:
-        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=30000))
         route, evidence = check_scope(
             generate, os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite",
             passages, user_message, history, learned_guardrails if verified else None, retail=mode == "retail",
