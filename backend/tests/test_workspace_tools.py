@@ -27,6 +27,14 @@ class WorkspaceTools(DatabaseCase):
     def chat(self, message, version="v1.0"):
         return main.sandbox_chat(main.SandboxChatRequest(message=message, agent_version=version))
 
+    def test_mixed_chat_versions_are_rejected_before_execution(self):
+        payload = main.SandboxChatRequest(message="Refund booking 810.", agent_version="v2.0",
+            history=[{"role": "user", "text": "Hello", "agent_version": "v1.0"}])
+        with self.assertRaises(main.HTTPException) as failure:
+            main.sandbox_chat(payload)
+        self.assertEqual(failure.exception.status_code, 422)
+        self.assertEqual(records(self.db.settings())["810"]["refund"], "APPROVED")
+
     def test_simulated_outcomes(self):
         for version in ("v1.0", "v2.0"):
             response = self.chat("Process my approved refund for booking 810.", version)

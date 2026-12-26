@@ -49,6 +49,17 @@ class CompanyDocuments(DatabaseCase):
                                    ("csv", b"x", 415), ("md", b"x"*50001, 413)]:
             self.assertEqual(self.preview(kind, data).status_code, status)
 
+    def test_switch_company_ignores_only_unchanged_sample_context(self):
+        settings = self.db.settings()
+        settings.update(company_name="Airline", policy_docs="Baggage limits apply.")
+        self.db.configure(settings)
+        self.assertEqual(self.db.settings()["scenario_summary"], "")
+        self.assertEqual(self.db.settings()["expected_behavior"], "")
+        settings.update(scenario_summary="Help passengers.", expected_behavior="Use policy.")
+        self.db.configure(settings)
+        self.assertEqual(self.db.settings()["scenario_summary"], "Help passengers.")
+        self.assertEqual(self.db.settings()["expected_behavior"], "Use policy.")
+
     def test_scenario_context_and_persistence(self):
         config = dict(company_name="Airline", scenario_summary="Passengers need support.",
                       expected_behavior="Be concise.", policy_docs="Cabin baggage up to 7 kg.")
