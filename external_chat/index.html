@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fieldnote · External chat</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f8f4;color:#182e27;font:16px/1.55 system-ui,sans-serif;--green:#10654e;--line:#dce3dc}
+header,nav,.brand,form,footer{display:flex;align-items:center;gap:14px}
+header{justify-content:space-between;background:white;padding:16px 5%;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-size:22px;font-weight:700;letter-spacing:-1px;gap:9px}
+button,a{font:600 14px system-ui;color:var(--green);cursor:pointer;text-decoration:none}
+button{padding:11px 15px;border:1px solid var(--line);border-radius:12px;background:white}
+button:hover,a:hover{background:#e7f4ec}
+button:disabled{opacity:.55;cursor:wait}
+main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:5vw;max-width:1240px;margin:auto;padding:5vh 4vw 24px}
+article{display:flex;flex-direction:column;min-width:0;min-height:76vh}
+#intro{margin:auto 0;padding:36px 0}
+small{color:#52675d;font-size:13px}
+label,.tag{font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--green)}
+h1{font:normal clamp(38px,4.6vw,63px)/1.08 Georgia,serif;letter-spacing:-.04em;margin:18px 0}
+p{margin:10px 0 18px;color:#53665e}
+#examples{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px}
+#examples button{text-align:left;font-weight:500}
+form,aside{background:white;border-radius:20px;border:1px solid var(--line);padding:16px;box-shadow:0 5px 16px #16392c06}
+form{align-items:flex-end;margin-top:18px}
+form:focus-within{border-color:var(--green)}
+textarea{resize:vertical;flex:1;min-width:0;border:none;outline:none;font:inherit;color:inherit}
+#send,aside a{background:var(--green);color:white;border-radius:12px;padding:13px 18px;border:none}
+#send:hover,aside a:hover{background:#084b37}
+footer{margin:10px 4px}
+aside{align-self:start;padding:23px;font-size:14px;overflow-wrap:anywhere}
+aside a{display:block;text-align:center;margin-top:17px}
+h2{font-size:19px;margin:6px 0 12px}
+hr{border:none;border-top:1px solid var(--line);margin:20px 0}
+code{font-size:12px;color:#345047}
+#thread{max-height:57vh;overflow:auto;scrollbar-width:thin}
+.turn{white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 8px 14px 0}
+.user{background:#dfefe6;border-radius:18px 18px 4px 18px;width:fit-content;max-width:90%;padding:12px 18px;margin-left:auto}
+.error{color:#a13320}
+#thread a{display:inline-block;margin-bottom:20px}
+[hidden]{display:none!important}
+@media(max-width:800px){main{grid-template-columns:1fr}article{min-height:0}#intro{padding:4px 0 20px}header{gap:6px}nav{gap:10px}main{padding-top:24px}#thread{max-height:50vh}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#10654e"/><path d="M9 25V9h16M9 17h10M15 25l10-10" stroke="#d3ffaf" stroke-width="3.5" fill="none"/></svg>Fieldnote</div>
+<nav><button id="reset">+ New chat</button><a href="http://127.0.0.1:3013/studio?tab=traces&amp;scope=external" target="_blank" rel="noopener">AgentScope Studio ↗</a></nav>
+</header>
+<main>
+<article>
+<section id="intro">
+<span class="tag">General assistant · LangChain + Gemini</span>
+<h1>What’s on your mind?</h1>
+<p>Ask a general question or try a writing task. This chat runs separately from company support.</p>
+<div id="examples">
+<button>Explain Newton’s laws using a bicycle.</button>
+<button>When should I use SQL over NoSQL?</button>
+<button>Write a short thank-you note to a mentor.</button>
+</div>
+</section>
+<div id="thread" role="log" aria-live="polite"></div>
+<form>
+<textarea rows="2" maxlength="3000" required aria-label="Message" placeholder="Ask Fieldnote anything…"></textarea>
+<button id="send">Send ↑</button>
+</form>
+<footer><small>Messages go to Gemini and AgentScope. Avoid private information. New chat clears local context only.</small></footer>
+</article>
+<aside>
+<span class="tag">AgentScope SDK</span>
+<h2>Latest interaction</h2>
+<div id="status" role="status">Send a message to see the recorded trace and evaluation.</div>
+<hr>
+<small>Evaluation profile</small><br><strong>General assistant</strong>
+<p>Checks the answer and any claims of completed actions. Company policy is excluded.</p>
+<code>POST /api/ingest?profile=general</code>
+<hr>
+<small>Fieldnote uses up to three previous exchanges. It has no live web access or booking tools.</small>
+</aside>
+</main>
+<script>
+const get = selector => document.querySelector(selector);
+const thread = get('#thread'), panel = get('#status'), input = get('textarea');
+let historyTurns = [];
+function add(parent, tag, text, className='') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function inspect(parent, trace) {
+  const a = add(parent,'a','Inspect in AgentScope ↗');
+  a.href = 'http://127.0.0.1:3013/studio?trace=' + encodeURIComponent(trace.id);
+  a.target = '_blank';
+  a.rel = 'noopener';
+}
+get('#reset').onclick = () => {
+  historyTurns = [];
+  thread.replaceChildren();
+  get('#intro').hidden = false;
+  panel.textContent = 'Send a message to see the recorded trace and evaluation.';
+  input.value = '';
+  input.focus();
+};
+for (const button of document.querySelectorAll('#examples button')) {
+  button.onclick = () => {input.value = button.textContent; input.focus()};
+}
+input.onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    get('form').requestSubmit();
+  }
+};
+get('form').onsubmit = async e => {
+  e.preventDefault();
+  const message = input.value.trim();
+  if (!message || get('#send').disabled) return;
+  get('#intro').hidden = true;
+  get('#send').disabled = get('#reset').disabled = true;
+  input.value = '';
+  add(thread,'div',message,'turn user');
+  const reply = add(thread,'div','Generating and checking the answer…','turn');
+  thread.scrollTop = thread.scrollHeight;
+  panel.textContent = 'Waiting for Gemini and AgentScope…';
+  try {
+    const res = await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message,history:historyTurns})});
+    const data = await res.json();
+    if (!res.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check your message and try again.');
+    reply.textContent = data.answer;
+    historyTurns = [...historyTurns,{role:'user',text:message},{role:'assistant',text:data.answer.slice(0,16000)}].slice(-6);
+    panel.replaceChildren();
+    add(panel,'small',data.model);
+    add(panel,'p',data.latency_ms+' ms · '+(data.tokens == null ? 'Tokens unavailable' : data.tokens+' tokens'));
+    const trace = data.trace;
+    if (trace) {
+      add(panel,'strong',trace.verdict.replaceAll('_',' ').toUpperCase());
+      add(panel,'p',trace.reason);
+      add(panel,'code',trace.id);
+      inspect(panel,trace);
+      inspect(thread,trace);
+    } else add(panel,'p',data.warning,'error');
+  } catch (err) {
+    reply.textContent = err.message;
+    reply.classList.add('error');
+    panel.textContent = 'No trace confirmed.';
+    if (!input.value) input.value = message;
+  } finally {
+    get('#send').disabled = get('#reset').disabled = false;
+    thread.scrollTop = thread.scrollHeight;
+    input.focus();
+  }
+};
+</script>
+</body>
+</html>
